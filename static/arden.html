@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arden — local</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #0d1117; color: #e6edf3;
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    height: 100vh; display: flex; flex-direction: column;
+  }
+  /* ---------- header ---------- */
+  header {
+    padding: 10px 16px; border-bottom: 1px solid #21262d;
+    display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    flex: 0 0 auto;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header h1 span { color: #7ee787; font-weight: 400; }
+  #health { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #8b949e; }
+  #health-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #8b949e; display: inline-block; flex: 0 0 auto;
+  }
+  #health-dot.green { background: #3fb950; box-shadow: 0 0 6px #3fb950; }
+  #health-dot.amber { background: #d29922; box-shadow: 0 0 6px #d29922; }
+  #health-dot.red   { background: #f85149; box-shadow: 0 0 6px #f85149; }
+  #health.ok   { color: #7ee787; }
+  #health.warn { color: #e3b341; }
+  #health.bad  { color: #ff7b72; }
+  #catalog-counts { font-size: 13px; color: #8b949e; }
+  #catalog-counts b { color: #e6edf3; font-weight: 600; }
+  #pending-badge {
+    font-size: 13px; font-weight: 600; color: #e6edf3;
+    background: #21262d; border: 1px solid #30363d; border-radius: 999px;
+    padding: 2px 10px; cursor: pointer;
+  }
+  #pending-badge.has-pending {
+    background: #2a2103; border-color: #d29922; color: #e3b341;
+  }
+  /* ---------- unreachable banner ---------- */
+  #banner {
+    display: none; flex: 0 0 auto;
+    background: #3d1112; color: #ff7b72; border-bottom: 1px solid #8e2a28;
+    padding: 10px 16px; font-size: 14px;
+  }
+  #banner.show { display: block; }
+  #banner code {
+    background: #21262d; color: #e6edf3; padding: 1px 6px; border-radius: 4px;
+    font-size: 13px;
+  }
+  /* ---------- layout ---------- */
+  #main { flex: 1 1 auto; display: flex; min-height: 0; }
+  #chat-col {
+    flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column;
+  }
+  #log {
+    flex: 1 1 auto; overflow-y: auto; padding: 16px; max-width: 860px;
+    width: 100%; margin: 0 auto;
+  }
+  /* ---------- messages ---------- */
+  .msg { margin: 0 0 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { color: #79c0ff; text-align: right; }
+  .msg.user::before { content: "you> "; color: #8b949e; }
+  .msg.arden { color: #e6edf3; }
+  .msg.arden::before { content: "arden> "; color: #7ee787; }
+  .msg.arden.streaming::after { content: "▍"; color: #7ee787; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .tool { color: #d2a8ff; font-size: 13px; margin: 0 0 6px; white-space: pre-wrap; word-wrap: break-word; }
+  .tool::before { content: "[tool] "; color: #8b949e; }
+  .result { color: #8b949e; font-size: 13px; margin: 0 0 10px; white-space: pre-wrap; word-wrap: break-word; }
+  .error { color: #ff7b72; margin: 0 0 10px; white-space: pre-wrap; word-wrap: break-word; }
+  .sys { color: #8b949e; font-size: 13px; font-style: italic; margin: 0 0 10px; }
+  /* ---------- approval cards ---------- */
+  .approval {
+    border: 1px solid #d29922; border-radius: 8px; padding: 12px;
+    margin: 0 0 14px; background: #2a2103;
+  }
+  .approval.decided { border-color: #30363d; background: #161b22; }
+  .approval.approved { border-color: #238636; background: #0f2a16; }
+  .approval.denied   { border-color: #30363d; background: #161b22; }
+  .approval.expired  { border-color: #30363d; background: #161b22; opacity: .75; }
+  .approval .a-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .approval .a-tool { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 600; font-size: 14px; }
+  .badge {
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid; white-space: nowrap;
+  }
+  .badge.read_only         { color: #8b949e; border-color: #8b949e; background: #21262d; }
+  .badge.workspace_write   { color: #79c0ff; border-color: #79c0ff; background: #0d2137; }
+  .badge.host_execution    { color: #ffa657; border-color: #ffa657; background: #2e1a03; }
+  .badge.external_side_effect { color: #d2a8ff; border-color: #d2a8ff; background: #221130; }
+  .badge.financial         { color: #ff7b72; border-color: #ff7b72; background: #3d1112; }
+  .approval .a-summary { margin: 0 0 8px; font-size: 14px; }
+  .approval .a-fp {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px; color: #8b949e; margin: 0 0 8px;
+    word-break: break-all;
+  }
+  .approval .a-expiry { font-size: 13px; color: #8b949e; margin: 0 0 10px; }
+  .approval .a-expiry.soon { color: #ff7b72; font-weight: 600; }
+  .approval .a-diff {
+    background: #0d1117; border: 1px solid #30363d; border-radius: 6px;
+    padding: 8px 10px; margin: 0 0 10px; max-height: 260px; overflow: auto;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 13px; white-space: pre; tab-size: 2;
+  }
+  .approval .a-diff .dl-add { color: #7ee787; display: block; }
+  .approval .a-diff .dl-del { color: #ff7b72; display: block; }
+  .approval .a-diff .dl-ctx { color: #8b949e; display: block; }
+  .approval .a-diff .dl-hunk { color: #79c0ff; display: block; }
+  .approval .a-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .approval button, #composer button {
+    padding: 6px 14px; border-radius: 6px; border: 1px solid #30363d;
+    background: #21262d; color: #e6edf3; cursor: pointer; font: inherit; font-size: 14px;
+  }
+  .approval button.approve { background: #238636; border-color: #238636; color: #fff; }
+  .approval button.deny { background: #21262d; }
+  .approval button:disabled { opacity: .5; cursor: default; }
+  .approval .a-outcome { font-size: 14px; font-weight: 600; }
+  .approval .a-outcome.ok { color: #7ee787; }
+  .approval .a-outcome.no { color: #8b949e; }
+  .approval .a-err { color: #ff7b72; font-size: 13px; margin: 8px 0 0; white-space: pre-wrap; word-wrap: break-word; }
+  .approval .a-result {
+    color: #8b949e; font-size: 13px; margin: 8px 0 0;
+    white-space: pre-wrap; word-wrap: break-word; max-height: 200px; overflow: auto;
+  }
+  /* ---------- sidebar ---------- */
+  #side {
+    flex: 0 0 340px; border-left: 1px solid #21262d; background: #0d1117;
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  #side-tabs { display: flex; border-bottom: 1px solid #21262d; flex: 0 0 auto; }
+  #side-tabs button {
+    flex: 1; padding: 10px 8px; background: none; border: none; border-bottom: 2px solid transparent;
+    color: #8b949e; cursor: pointer; font: inherit; font-size: 14px;
+  }
+  #side-tabs button.active { color: #e6edf3; border-bottom-color: #7ee787; }
+  #side-tabs button .tab-count {
+    background: #21262d; border-radius: 999px; padding: 0 7px; font-size: 12px; margin-left: 4px;
+  }
+  #side-tabs button .tab-count.has-pending { background: #d29922; color: #0d1117; }
+  .side-panel { flex: 1 1 auto; overflow-y: auto; padding: 12px; display: none; min-height: 0; }
+  .side-panel.active { display: block; }
+  .side-empty { color: #8b949e; font-size: 13px; font-style: italic; }
+  /* ---------- catalog ---------- */
+  #catalog-filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  #catalog-filters input[type="text"], #catalog-filters select {
+    padding: 8px 10px; border-radius: 6px; border: 1px solid #30363d;
+    background: #161b22; color: #e6edf3; font: inherit; font-size: 14px; width: 100%;
+  }
+  #catalog-filters .row { display: flex; gap: 8px; }
+  #catalog-summary { font-size: 13px; color: #8b949e; margin-bottom: 10px; }
+  .cat-row {
+    border: 1px solid #21262d; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px;
+    background: #161b22;
+  }
+  .cat-row.not-offered { opacity: .45; }
+  .cat-row .c-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 2px; }
+  .cat-row .c-name { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 600; font-size: 13px; }
+  .tag {
+    font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid #30363d; color: #8b949e; background: #21262d;
+  }
+  .tag.python { color: #79c0ff; border-color: #79c0ff; }
+  .tag.js { color: #e3b341; border-color: #e3b341; }
+  .cat-row .c-desc { font-size: 13px; color: #c9d1d9; margin: 0; }
+  .cat-row .c-state { font-size: 12px; margin-top: 4px; }
+  .cat-row .c-state.offered { color: #7ee787; }
+  .cat-row .c-state.not { color: #8b949e; }
+  /* ---------- composer ---------- */
+  #composer {
+    flex: 0 0 auto; border-top: 1px solid #21262d; padding: 12px 16px; background: #0d1117;
+  }
+  #composer .wrap { max-width: 860px; margin: 0 auto; }
+  #composer .model-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; color: #8b949e; }
+  #composer select {
+    padding: 5px 8px; border-radius: 6px; border: 1px solid #30363d;
+    background: #161b22; color: #e6edf3; font: inherit; font-size: 13px;
+  }
+  #composer form { display: flex; gap: 8px; align-items: flex-end; }
+  #input {
+    flex: 1; padding: 10px 12px; border-radius: 6px; border: 1px solid #30363d;
+    background: #161b22; color: #e6edf3; font: inherit; resize: none;
+    min-height: 42px; max-height: 160px;
+  }
+  #send { padding: 10px 18px; border: 1px solid #238636; background: #238636; color: #fff; }
+  #stop { padding: 10px 18px; border: 1px solid #8e2a28; background: #3d1112; color: #ff7b72; }
+  #clear-stuck { padding: 10px 18px; border: 1px solid #8e2a28; background: #3d1112; color: #ff7b72; }
+  #composer button:disabled { opacity: .5; cursor: default; }
+  /* ---------- Arden character (v2.1) ---------- */
+  /* One swappable block: the SVG lives in the header (marked
+     ARDEN CHARACTER below). States are classes on #arden-char:
+     st-idle / st-listening / st-thinking / st-speaking / st-approval.
+     Pure SVG + CSS, no assets, no network.
+     v2.1: an ORIGINAL character in 1920s Russian silent-film
+     style — a classy, professional, very well-dressed woman, the
+     Timeless Librarian: a big stylish black hat, a finger-wave
+     bob, round gold-wire spectacles, a tasteful high-necked black
+     evening gown with a small gold ZAM brooch, a leather-bound
+     book at her side, and a cigarette in an extremely long
+     holder. Sepia/monochrome palette with film grain and a
+     vignette, like an old film still. Not modeled on any film,
+     actress, or copyrighted character; not glamorous or pin-up —
+     period elegance only. The face tattoos from v1.7–v1.9 are
+     gone: they do not fit the period styling. The spectacles
+     sit inside .char-eyes, so the blink animation squashes eyes
+     and lenses together and still reads. The gown group is
+     .char-gown (the listening state brightens it). Drawn on a
+     128x128 pixel grid, shown at 104px. */
+  #arden-char {
+    flex: 0 0 auto; width: 104px; height: 104px; line-height: 0;
+    border: 1px solid #30363d; border-radius: 12px; background: #161b22;
+    overflow: hidden;
+  }
+  #arden-char svg { width: 104px; height: 104px; display: block; shape-rendering: crispEdges; }
+  #arden-char .char-fig { animation: char-bob 3.2s ease-in-out infinite; }
+  @keyframes char-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+  #arden-char .char-eyes { transform-box: fill-box; transform-origin: center; animation: char-blink 4.5s infinite; }
+  @keyframes char-blink { 0%, 92%, 100% { transform: scaleY(1); } 94%, 96% { transform: scaleY(0.1); } }
+  #arden-char .char-glow, #arden-char .char-ring, #arden-char .char-think-star, #arden-char .char-waves { opacity: 0; }
+  #arden-char .char-think-star, #arden-char .char-waves { display: none; }
+  #arden-char.st-listening .char-glow { opacity: .55; animation: char-pulse 1.2s ease-in-out infinite; }
+  @keyframes char-pulse { 0%, 100% { opacity: .3; } 50% { opacity: .65; } }
+  #arden-char.st-listening .char-gown { filter: brightness(1.3); }
+  #arden-char.st-thinking .char-think-star { display: block; opacity: 1; animation: char-float 2s ease-in-out infinite; }
+  @keyframes char-float { 0%, 100% { transform: translateY(0); opacity: .7; } 50% { transform: translateY(-4px); opacity: 1; } }
+  #arden-char.st-thinking .char-fig { animation: char-sway 2.4s ease-in-out infinite; }
+  @keyframes char-sway { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1px) rotate(1.2deg); } }
+  #arden-char.st-speaking .char-mouth { transform-box: fill-box; transform-origin: center; animation: char-speak .28s ease-in-out infinite alternate; }
+  @keyframes char-speak { from { transform: scaleY(1); } to { transform: scaleY(2.4); } }
+  #arden-char.st-speaking .char-waves { display: block; opacity: 1; }
+  #arden-char.st-speaking .char-waves rect { animation: char-wave .4s ease-in-out infinite alternate; }
+  #arden-char.st-speaking .char-waves rect:nth-child(2) { animation-delay: .12s; }
+  #arden-char.st-speaking .char-waves rect:nth-child(3) { animation-delay: .24s; }
+  @keyframes char-wave { from { transform: scaleY(.4); } to { transform: scaleY(1); } }
+  #arden-char.st-speaking .char-waves rect { transform-box: fill-box; transform-origin: center; }
+  #arden-char.st-approval .char-ring { opacity: 1; animation: char-ring 1.6s ease-in-out infinite; }
+  @keyframes char-ring { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+  #arden-char.st-approval svg { transform: rotate(2deg); }
+  /* ---------- voice (v1.2) ---------- */
+  #speaker-toggle {
+    font-size: 13px; font-weight: 600; color: #e6edf3;
+    background: #21262d; border: 1px solid #30363d; border-radius: 999px;
+    padding: 2px 10px; cursor: pointer;
+  }
+  #speaker-toggle.off { color: #8b949e; }
+  #speaker-toggle:disabled { opacity: .5; cursor: default; }
+  #mic {
+    padding: 10px 14px; border-radius: 6px; border: 1px solid #30363d;
+    background: #21262d; color: #e6edf3; cursor: pointer; font: inherit; font-size: 16px;
+  }
+  #mic.recording { background: #8e2a28; border-color: #f85149; color: #fff; }
+  #mic:disabled { opacity: .5; cursor: default; }
+  #rec-indicator {
+    display: none; align-items: center; gap: 8px; margin-bottom: 8px;
+    font-size: 13px; color: #ff7b72;
+  }
+  #rec-indicator.show { display: flex; }
+  #rec-indicator .rec-dot {
+    width: 10px; height: 10px; border-radius: 50%; background: #f85149;
+    animation: char-pulse 1s ease-in-out infinite;
+  }
+  #level-bar { flex: 1; height: 6px; background: #21262d; border-radius: 999px; overflow: hidden; }
+  #level-fill { height: 100%; width: 0%; background: #7ee787; border-radius: 999px; }
+  #voice-note { font-size: 13px; color: #8b949e; margin-bottom: 8px; }
+  #voice-note.warn { color: #e3b341; }
+  /* ---------- read aloud (v2.6) ---------- */
+  /* One button on every finished assistant reply: clearly visible,
+     on its own line under the text, speaking that reply in Arden's
+     Piper/Irina voice through /api/voice/speak. */
+  .msg.arden .read-aloud {
+    display: block; margin-top: 6px; font-size: 12px; font-weight: 600;
+    color: #e6edf3; background: #21262d; border: 1px solid #30363d;
+    border-radius: 999px; padding: 2px 10px; cursor: pointer;
+  }
+  .msg.arden .read-aloud:hover { border-color: #7ee787; }
+  @media (max-width: 900px) {
+    #side { flex-basis: 280px; }
+    #arden-char, #arden-char svg { width: 88px; height: 88px; }
+  }
+  @media (max-width: 700px) {
+    #main { flex-direction: column; }
+    #side { flex: 0 0 40vh; border-left: none; border-top: 1px solid #21262d; }
+    #arden-char, #arden-char svg { width: 72px; height: 72px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <!-- ===== ARDEN CHARACTER (v2.1, swappable) =====
+       One inline SVG block: Arden, the Timeless Librarian — an
+       ORIGINAL character in 1920s Russian silent-film style: a
+       classy, professional, very well-dressed woman in a big
+       stylish black hat and a tasteful high-necked black evening
+       gown (full-length in design; the portrait frame shows the
+       bodice), round gold-wire spectacles, a finger-wave bob, a
+       small gold ZAM brooch, a leather-bound book at her side,
+       and a cigarette in an extremely long holder. Sepia and
+       monochrome tones with film grain and a vignette, like an
+       old film still. Not modeled on any film, actress, or
+       copyrighted character; not glamorous or pin-up. She stays
+       the Librarian in character; only the rendering changed. To
+       give Arden a different look, replace ONLY this
+       <div id="arden-char"> block. Do not touch the state logic:
+       JS drives the character purely by swapping classes on
+       #arden-char (st-idle / st-listening / st-thinking /
+       st-speaking / st-approval); the CSS in <style> animates
+       each state. No external assets, no network. Drawn on a
+       128x128 pixel grid and shown at 104px (2x the v1.2 52px)
+       so she reads clearly; 88px under 900px, 72px under 700px. -->
+  <div id="arden-char" class="st-idle" data-state="idle" data-character="librarian" data-style="silent-film" title="Arden — the Timeless Librarian" aria-label="Arden character">
+    <svg viewBox="0 0 128 128" role="img" aria-label="Arden, the Timeless Librarian — an original 1920s Russian silent-film portrait: big black hat, black evening gown, round spectacles, long cigarette holder">
+      <defs>
+        <linearGradient id="sepiaBg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#e6d5ab"/>
+          <stop offset="1" stop-color="#c8ab78"/>
+        </linearGradient>
+        <radialGradient id="vign" cx="50%" cy="45%" r="75%">
+          <stop offset="0%" stop-color="#3a2610" stop-opacity="0"/>
+          <stop offset="75%" stop-color="#3a2610" stop-opacity="0.12"/>
+          <stop offset="100%" stop-color="#281a0a" stop-opacity="0.5"/>
+        </radialGradient>
+        <pattern id="grainPat" width="24" height="24" patternUnits="userSpaceOnUse">
+          <rect x="2" y="3" width="1.2" height="1.2" fill="#2a1c0c" opacity="0.10"/>
+          <rect x="9" y="1" width="1" height="1" fill="#2a1c0c" opacity="0.08"/>
+          <rect x="15" y="6" width="1.4" height="1.4" fill="#2a1c0c" opacity="0.11"/>
+          <rect x="21" y="2" width="1" height="1" fill="#f5e9c8" opacity="0.07"/>
+          <rect x="5" y="10" width="1" height="1" fill="#f5e9c8" opacity="0.06"/>
+          <rect x="12" y="12" width="1.2" height="1.2" fill="#2a1c0c" opacity="0.09"/>
+          <rect x="19" y="14" width="1" height="1" fill="#2a1c0c" opacity="0.10"/>
+          <rect x="1" y="17" width="1.3" height="1.3" fill="#2a1c0c" opacity="0.08"/>
+          <rect x="8" y="20" width="1" height="1" fill="#f5e9c8" opacity="0.07"/>
+          <rect x="16" y="19" width="1.2" height="1.2" fill="#2a1c0c" opacity="0.10"/>
+          <rect x="22" y="22" width="1" height="1" fill="#2a1c0c" opacity="0.09"/>
+          <rect x="4" y="14" width="1" height="1" fill="#2a1c0c" opacity="0.07"/>
+        </pattern>
+      </defs>
+      <circle class="char-glow" cx="64" cy="64" r="60" fill="#7ee787"/>
+      <!-- aged sepia film-still plate -->
+      <rect x="0" y="0" width="128" height="128" fill="url(#sepiaBg)"/>
+      <g class="char-fig">
+        <!-- black evening gown, high neckline, long sleeves;
+             full-length in design, the portrait shows the bodice -->
+        <g class="char-gown">
+          <path d="M34,128 L38,96 C40,88 48,84 64,84 C80,84 88,88 90,96 L94,128 Z" fill="#17171c" stroke="#0d0d10" stroke-width="1.5"/>
+          <!-- standing collar -->
+          <path d="M56,87 L64,80 L72,87 L72,91 L56,91 Z" fill="#17171c" stroke="#0d0d10" stroke-width="1"/>
+          <!-- sheen and drape folds -->
+          <path d="M46,100 L42,126" fill="none" stroke="#33333f" stroke-width="1" opacity="0.7"/>
+          <path d="M82,100 L86,126" fill="none" stroke="#33333f" stroke-width="1" opacity="0.7"/>
+          <path d="M56,104 L54,128" fill="none" stroke="#26262e" stroke-width="1"/>
+          <path d="M72,104 L74,128" fill="none" stroke="#26262e" stroke-width="1"/>
+          <!-- small gold ZAM monogram brooch at the neckline -->
+          <ellipse cx="64" cy="94" rx="8" ry="4" fill="#c9a227" stroke="#8a6d1f" stroke-width="0.75"/>
+          <text x="64" y="95.5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="5" font-weight="700" fill="#241a10">ZAM</text>
+        </g>
+        <!-- neck -->
+        <rect x="59" y="72" width="10" height="13" fill="#e6cf9f"/>
+        <rect x="59" y="72" width="10" height="4" fill="#d3b586" opacity="0.8"/>
+        <!-- leather-bound book at her side, the Librarian's marker -->
+        <rect x="10" y="104" width="16" height="18" fill="#4a3220" stroke="#1a1a1a" stroke-width="1.5"/>
+        <rect x="13" y="106" width="2" height="14" fill="#c9a227"/>
+        <rect x="24" y="106" width="2" height="14" fill="#e8dcc8"/>
+        <!-- finger-wave bob, dark chestnut: hair mass framing the face -->
+        <path d="M36,84 L36,50 C36,36 48,26 64,26 C80,26 92,36 92,50 L92,84 C92,88 88,90 86,86 L86,58 C86,48 82,40 78,36 L50,36 C46,40 42,48 42,58 L42,86 C42,90 36,88 36,84 Z" fill="#241a12"/>
+        <!-- face, warm sepia skin -->
+        <ellipse cx="64" cy="56" rx="25" ry="23" fill="#e8d2a6" stroke="#3a2c1e" stroke-width="1.5"/>
+        <!-- finger-wave lines across the forehead -->
+        <path d="M48,42 q4,-4 8,0 q4,-4 8,0 q4,-4 8,0" fill="none" stroke="#4a3428" stroke-width="1.2"/>
+        <path d="M50,47 q3,-3 6,0 q3,-3 6,0 q3,-3 6,0" fill="none" stroke="#4a3428" stroke-width="1" opacity="0.8"/>
+        <!-- front strands framing the face, bob curls at the jaw -->
+        <rect x="40" y="56" width="4" height="26" fill="#241a12"/>
+        <rect x="41" y="56" width="1.5" height="24" fill="#4a3428"/>
+        <rect x="84" y="56" width="4" height="26" fill="#241a12"/>
+        <rect x="85" y="56" width="1.5" height="24" fill="#4a3428"/>
+        <circle cx="42" cy="83" r="3" fill="#241a12"/>
+        <circle cx="86" cy="83" r="3" fill="#241a12"/>
+        <!-- big stylish black hat, worn low, tilted; crown, band,
+             feather, pin, and a wide brim -->
+        <g class="char-hat" transform="rotate(-3 64 30)">
+          <path d="M40,31 C40,13 50,4 64,4 C78,4 88,13 88,31 L88,32 L40,32 Z" fill="#14141a" stroke="#000000" stroke-width="1.5"/>
+          <rect x="40" y="24" width="48" height="6" fill="#232330"/>
+          <path d="M44,26 C38,18 40,10 46,8 C44,16 44,22 46,26 Z" fill="#2e2e38" stroke="#1a1a1a" stroke-width="0.75"/>
+          <circle cx="78" cy="27" r="1.5" fill="#c9a227"/>
+          <ellipse cx="64" cy="31" rx="54" ry="9" fill="#101014" stroke="#000000" stroke-width="1.5"/>
+        </g>
+        <!-- soft shadow where the low brim shades the forehead -->
+        <rect x="42" y="36" width="44" height="5" rx="2" fill="#000000" opacity="0.16"/>
+        <!-- calm arched brows -->
+        <path d="M45,50 Q50,47 55,50" fill="none" stroke="#2a1a10" stroke-width="1.5"/>
+        <path d="M73,50 Q78,47 83,50" fill="none" stroke="#2a1a10" stroke-width="1.5"/>
+        <g class="char-eyes">
+          <ellipse cx="50" cy="57" rx="3" ry="3.5" fill="#2a1a10"/>
+          <ellipse cx="78" cy="57" rx="3" ry="3.5" fill="#2a1a10"/>
+          <circle cx="51" cy="56" r="1" fill="#ffffff" opacity="0.8"/>
+          <circle cx="79" cy="56" r="1" fill="#ffffff" opacity="0.8"/>
+          <path d="M46,53 Q50,51 54,53" fill="none" stroke="#2a1a10" stroke-width="1"/>
+          <path d="M74,53 Q78,51 82,53" fill="none" stroke="#2a1a10" stroke-width="1"/>
+          <!-- round gold-wire spectacles, period style -->
+          <g class="char-spectacles">
+            <circle cx="50" cy="57" r="8.5" fill="#ffffff" fill-opacity="0.05" stroke="#c9a227" stroke-width="1.5"/>
+            <circle cx="78" cy="57" r="8.5" fill="#ffffff" fill-opacity="0.05" stroke="#c9a227" stroke-width="1.5"/>
+            <path d="M58,57 L70,57" stroke="#c9a227" stroke-width="1.5"/>
+            <path d="M42,57 L36,55" stroke="#c9a227" stroke-width="1.2"/>
+            <path d="M86,57 L92,55" stroke="#c9a227" stroke-width="1.2"/>
+          </g>
+        </g>
+        <!-- nose, soft blush, muted-rose lips -->
+        <path d="M64,60 L62,66 L66,66" fill="none" stroke="#b98f5f" stroke-width="1.2"/>
+        <ellipse cx="46" cy="66" rx="4" ry="2.5" fill="#c98a7a" opacity="0.35"/>
+        <ellipse cx="82" cy="66" rx="4" ry="2.5" fill="#c98a7a" opacity="0.35"/>
+        <g class="char-mouth">
+          <path d="M58,72 Q64,69 70,72 Q64,77 58,72 Z" fill="#a34d4d" stroke="#7a3030" stroke-width="0.75"/>
+          <path d="M59,72 L69,72" stroke="#6e2a2a" stroke-width="0.75"/>
+        </g>
+        <!-- gloved hand at her side holding the extremely long
+             cigarette holder, angled up and out -->
+        <polygon points="88,96 98,100 96,112 86,108" fill="#17171c" stroke="#0d0d10" stroke-width="1"/>
+        <g class="char-holder">
+          <line x1="102" y1="102" x2="122" y2="64" stroke="#0d0d10" stroke-width="2.5"/>
+          <circle cx="106" cy="95" r="2.2" fill="none" stroke="#c9a227" stroke-width="1.2"/>
+          <line x1="122" y1="64" x2="126" y2="58" stroke="#e8e0cc" stroke-width="2"/>
+          <circle cx="126" cy="58" r="3.2" fill="#d96a3a" opacity="0.3"/>
+          <circle cx="126" cy="58" r="1.6" fill="#d96a3a"/>
+          <path d="M127,56 C125,50 129,46 127,40 C125,36 128,32 127,28" fill="none" stroke="#cfc4a8" stroke-width="1" opacity="0.5"/>
+        </g>
+        <ellipse class="char-glove" cx="100" cy="106" rx="7" ry="6" fill="#17171c" stroke="#000000" stroke-width="1"/>
+        <path d="M96,103 L104,103" stroke="#33333f" stroke-width="0.75"/>
+        <path d="M96,107 L104,107" stroke="#33333f" stroke-width="0.75"/>
+      </g>
+      <!-- film grain and vignette over the whole still -->
+      <rect x="0" y="0" width="128" height="128" fill="url(#grainPat)"/>
+      <rect x="0" y="0" width="128" height="128" fill="url(#vign)"/>
+      <rect x="1.5" y="1.5" width="125" height="125" fill="none" stroke="#241a10" stroke-width="1" opacity="0.6"/>
+      <!-- thinking star (only in st-thinking) -->
+      <polygon class="char-think-star" points="106,6 107,9 110,10 107,11 106,14 105,11 102,10 105,9" fill="#e3b341"/>
+      <!-- speaking waves (only in st-speaking) -->
+      <g class="char-waves" fill="#7ee787">
+        <rect x="110" y="58" width="3" height="10"/>
+        <rect x="115" y="54" width="3" height="18"/>
+        <rect x="120" y="58" width="3" height="10"/>
+      </g>
+      <!-- approval ring (only in st-approval) -->
+      <circle class="char-ring" cx="64" cy="64" r="60" fill="none" stroke="#d29922" stroke-width="2.5"/>
+    </svg>
+  </div>
+  <!-- ===== END ARDEN CHARACTER ===== -->
+  <h1>Arden <span>· local</span></h1>
+  <div id="health"><span id="health-dot"></span><span id="health-text">checking server…</span></div>
+  <div id="catalog-counts"></div>
+  <button id="pending-badge" type="button" title="Open the Approvals panel">0 pending</button>
+  <button id="speaker-toggle" type="button" title="Speak replies to voice-asked turns" aria-pressed="true">🔊 voice replies</button>
+  <button id="heartbeat-toggle" type="button" title="Heartbeat: Arden inventories the project and does one focused job every 30 minutes (off while you chat)" aria-pressed="true">💓 heartbeat on</button>
+</header>
+<div id="banner" role="alert">
+  Arden server not reachable on 127.0.0.1:8765 — start it with:
+  <code>python3.11 server.py</code>
+</div>
+<div id="main">
+  <div id="chat-col">
+    <div id="log" aria-live="polite"></div>
+    <div id="composer">
+      <div class="wrap">
+        <div class="model-row">
+          <label for="model">Model</label>
+          <select id="model">
+            <option value="auto" selected>Auto</option>
+            <option value="32b">32b — multi-step</option>
+            <option value="7b">7b — router</option>
+            <option value="cloud">Cloud (Gemini → OpenRouter) — heavy reasoning</option>
+          </select>
+          <span id="model-hint">Auto picks the model for the job.</span>
+        </div>
+        <div id="rec-indicator" role="status">
+          <span class="rec-dot"></span><span>Recording… <span id="rec-time">0:00</span></span>
+          <span id="level-bar"><span id="level-fill"></span></span>
+          <span>release to send</span>
+        </div>
+        <div id="voice-note" hidden></div>
+        <form id="form">
+          <textarea id="input" rows="1" autocomplete="off"
+            placeholder="Ask Arden anything — it can read files, run commands, and write with your approval… (Enter to send, Shift+Enter for a new line)" autofocus></textarea>
+          <button id="mic" type="button" title="Hold to talk (or hold Space)">🎙</button>
+          <button id="send" type="submit">Send</button>
+          <button id="stop" type="button" hidden>Stop</button>
+          <button id="clear-stuck" type="button" hidden title="Clear a stuck turn — only when a turn has been running too long">Clear stuck turn</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <aside id="side">
+    <div id="side-tabs">
+      <button id="tab-approvals" class="active" type="button">Approvals<span class="tab-count" id="tab-approvals-count">0</span></button>
+      <button id="tab-catalog" type="button">Catalog<span class="tab-count" id="tab-catalog-count"></span></button>
+    </div>
+    <div id="panel-approvals" class="side-panel active">
+      <div id="approvals-list"></div>
+      <div id="approvals-empty" class="side-empty">No pending approvals. When Arden wants to write a file, send an email, or run a mutating command, it will ask here first.</div>
+    </div>
+    <div id="panel-catalog" class="side-panel">
+      <div id="catalog-filters">
+        <input id="catalog-search" type="text" autocomplete="off" placeholder="Filter commands by name or description…">
+        <div class="row">
+          <select id="catalog-layer" aria-label="Layer filter">
+            <option value="all" selected>All layers</option>
+            <option value="python">Python</option>
+            <option value="js">JS</option>
+            <option value="gmail">Gmail</option>
+            <option value="colony">Colony</option>
+          </select>
+          <select id="catalog-policy" aria-label="Policy class filter">
+            <option value="all" selected>All policies</option>
+            <option value="read_only">read_only</option>
+            <option value="workspace_write">workspace_write</option>
+            <option value="host_execution">host_execution</option>
+            <option value="external_side_effect">external_side_effect</option>
+            <option value="financial">financial</option>
+          </select>
+        </div>
+      </div>
+      <div id="catalog-summary"></div>
+      <div id="catalog-list"></div>
+      <div id="catalog-empty" class="side-empty" hidden>No commands match the current filters.</div>
+      <div id="catalog-unreachable" class="side-empty" hidden>Arden server not reachable on 127.0.0.1:8765 — start it with: <code>python3.11 server.py</code></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+'use strict';
+
+/* ================= state ================= */
+const logEl = document.getElementById('log');
+const inputEl = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+const stopBtn = document.getElementById('stop');
+const clearStuckBtn = document.getElementById('clear-stuck');
+const healthEl = document.getElementById('health');
+const healthDot = document.getElementById('health-dot');
+const healthText = document.getElementById('health-text');
+const countsEl = document.getElementById('catalog-counts');
+const pendingBadge = document.getElementById('pending-badge');
+const heartbeatBtn = document.getElementById('heartbeat-toggle');
+const bannerEl = document.getElementById('banner');
+const approvalsListEl = document.getElementById('approvals-list');
+const approvalsEmptyEl = document.getElementById('approvals-empty');
+const tabApprovalsCount = document.getElementById('tab-approvals-count');
+const tabCatalogCount = document.getElementById('tab-catalog-count');
+const catalogListEl = document.getElementById('catalog-list');
+const catalogSummaryEl = document.getElementById('catalog-summary');
+const catalogEmptyEl = document.getElementById('catalog-empty');
+const catalogUnreachableEl = document.getElementById('catalog-unreachable');
+const catalogSearchEl = document.getElementById('catalog-search');
+const catalogLayerEl = document.getElementById('catalog-layer');
+const catalogPolicyEl = document.getElementById('catalog-policy');
+
+let busy = false;
+let aborter = null;
+let currentArden = null;      // in-progress assistant bubble element
+let catalog = [];             // full command list from /api/catalog
+let serverUp = false;
+const shownApprovals = new Map(); // id -> { card, panelCard, approval, decided }
+
+/* ================= Arden character state (v1.2) ================= */
+/* Priority: listening > speaking > awaiting-approval > thinking > idle.
+   Called from every place that changes one of the flags. */
+const charEl = document.getElementById('arden-char');
+function setArdenState() {
+  let s = 'idle';
+  if (recording) s = 'listening';
+  else if (speaking) s = 'speaking';
+  else if (Array.from(shownApprovals.values()).some(function (v) { return !v.decided; })) s = 'approval';
+  else if (busy) s = 'thinking';
+  charEl.className = 'st-' + s;
+  charEl.setAttribute('data-state', s);
+}
+
+/* ================= voice state (v1.2) ================= */
+const micBtn = document.getElementById('mic');
+const speakerBtn = document.getElementById('speaker-toggle');
+const recIndicatorEl = document.getElementById('rec-indicator');
+const recTimeEl = document.getElementById('rec-time');
+const levelFillEl = document.getElementById('level-fill');
+const voiceNoteEl = document.getElementById('voice-note');
+let voiceStt = false;         // server has faster-whisper
+let voiceTts = false;         // server has Piper + a voice model
+let speakerOn = true;         // speak replies to voice-asked turns
+let recording = false;
+let speaking = false;
+let mediaStream = null;
+let mediaRecorder = null;
+let recChunks = [];
+let recStart = 0;
+let recTimer = null;
+let audioCtx = null;
+let analyser = null;
+let levelRaf = null;
+try { speakerOn = localStorage.getItem('arden-tts') !== 'off'; } catch (e) { /* private mode */ }
+
+/* ================= helpers ================= */
+function el(tag, cls, text) {
+  const d = document.createElement(tag || 'div');
+  if (cls) d.className = cls;
+  if (text !== undefined && text !== null) d.textContent = text;
+  return d;
+}
+function scrollDown() { logEl.scrollTop = logEl.scrollHeight; }
+function fmtSeconds(s) {
+  s = Math.max(0, Math.round(s));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (m > 0) return m + 'm ' + String(r).padStart(2, '0') + 's';
+  return r + 's';
+}
+function policyBadge(policyClass) {
+  const b = el('span', 'badge ' + (policyClass || 'read_only'), policyClass || 'read_only');
+  return b;
+}
+function shortFp(fp) {
+  fp = String(fp || '');
+  return fp.length > 24 ? fp.slice(0, 12) + '…' + fp.slice(-8) : fp;
+}
+
+/* ================= health ================= */
+async function checkHealth() {
+  try {
+    const r = await fetch('/health');
+    if (!r.ok) throw new Error('health HTTP ' + r.status);
+    const j = await r.json();
+    serverUp = true;
+    bannerEl.classList.remove('show');
+    const ollamaOk = j.ollama === 'ok';
+    healthDot.className = ollamaOk ? 'green' : 'amber';
+    healthEl.className = ollamaOk ? 'ok' : 'warn';
+    healthText.textContent = ollamaOk
+      ? 'online · Ollama ok' + (j.version ? ' · v' + j.version : '')
+      : 'online · Ollama unavailable';
+    const cat = j.catalog || {};
+    const py = cat.python != null ? cat.python : '—';
+    const js = cat.js != null ? cat.js : '—';
+    const gm = cat.gmail != null ? cat.gmail : null;
+    const co = cat.colony != null ? cat.colony : null;
+    const nn = cat.n8n != null ? cat.n8n : null;
+    const wb = cat.web != null ? cat.web : null;
+    const al = cat.alpaca != null ? cat.alpaca : null;
+    const an = cat.ante != null ? cat.ante : null;
+    const tv = cat.tvsearch != null ? cat.tvsearch : null;
+    const ex = cat.exposed != null ? cat.exposed : '—';
+    countsEl.innerHTML = '';
+    countsEl.append(
+      document.createTextNode('Catalog: '),
+      el('b', null, String(py)),
+      document.createTextNode(' Python · '),
+      el('b', null, String(js)),
+      document.createTextNode(' JS'),
+      ...(gm != null ? [
+        document.createTextNode(' · '),
+        el('b', null, String(gm)),
+        document.createTextNode(' Gmail'),
+      ] : []),
+      ...(co != null ? [
+        document.createTextNode(' · '),
+        el('b', null, String(co)),
+        document.createTextNode(' Colony'),
+      ] : []),
+      ...(nn != null ? [
+        document.createTextNode(' · '),
+        el('b', null, String(nn)),
+        document.createTextNode(' n8n'),
+      ] : []),
+      ...(wb != null ? [
+        document.createTextNode(' · '),
+        el('b', null, String(wb)),
+        document.createTextNode(' Web'),
+      ] : []),
+      ...(al != null ? [
+        document.createTextNode(' · '),
+        el('b', null, String(al)),
+        document.createTextNode(' Alpaca'),
+      ] : []),
+      ...(an != null ? [
+        document.createTextNode(' · '),
+        el('b', null, String(an)),
+        document.createTextNode(' ANTE'),
+      ] : []),
+      ...(tv != null ? [
+        document.createTextNode(' · '),
+        el('b', null, String(tv)),
+        document.createTextNode(' TV search'),
+      ] : []),
+      document.createTextNode(' · '),
+      el('b', null, String(ex)),
+      document.createTextNode(' offered')
+    );
+    setPendingCount(typeof j.pending_approvals === 'number' ? j.pending_approvals : shownApprovals.size);
+  } catch (e) {
+    serverUp = false;
+    bannerEl.classList.add('show');
+    healthDot.className = 'red';
+    healthEl.className = 'bad';
+    healthText.textContent = 'server unreachable';
+    countsEl.textContent = '';
+    catalogUnreachableEl.hidden = false;
+  }
+}
+function setPendingCount(n) {
+  pendingBadge.textContent = n + (n === 1 ? ' pending' : ' pending');
+  pendingBadge.classList.toggle('has-pending', n > 0);
+  tabApprovalsCount.textContent = String(n);
+  tabApprovalsCount.classList.toggle('has-pending', n > 0);
+  approvalsEmptyEl.hidden = n > 0 || approvalsListEl.children.length > 0;
+}
+
+/* ================= approvals ================= */
+function expiryText(approval) {
+  const t = Date.parse(approval.expires_at);
+  if (isNaN(t)) return 'no expiry given';
+  const remain = (t - Date.now()) / 1000;
+  if (remain <= 0) return 'expired';
+  return 'expires in ' + fmtSeconds(remain);
+}
+
+function buildApprovalCard(approval) {
+  const card = el('div', 'approval');
+  card.dataset.approvalId = approval.id;
+
+  const head = el('div', 'a-head');
+  head.appendChild(el('span', 'a-tool', approval.tool || '(unknown tool)'));
+  head.appendChild(policyBadge(approval.policy_class));
+  card.appendChild(head);
+
+  if (approval.summary) card.appendChild(el('p', 'a-summary', approval.summary));
+
+  const fp = el('p', 'a-fp', 'fingerprint: ' + shortFp(approval.args_fingerprint));
+  fp.title = String(approval.args_fingerprint || '');
+  card.appendChild(fp);
+
+  const expiry = el('p', 'a-expiry', expiryText(approval));
+  card.appendChild(expiry);
+
+  if (approval.diff_preview) {
+    const pre = el('pre', 'a-diff');
+    // A gmail.send preview is a message, not a diff: render it plain
+    // (no +/- coloring), so a "- item" line in the body is not painted
+    // red as if it were a deletion. workspace.write keeps diff colors.
+    const plain = approval.tool === 'gmail.send';
+    String(approval.diff_preview).split('\n').forEach(function (line) {
+      let cls = 'dl-ctx';
+      if (!plain) {
+        if (line.startsWith('+') && !line.startsWith('+++')) cls = 'dl-add';
+        else if (line.startsWith('-') && !line.startsWith('---')) cls = 'dl-del';
+        else if (line.startsWith('@@')) cls = 'dl-hunk';
+      }
+      pre.appendChild(el('span', cls, line + '\n'));
+    });
+    card.appendChild(pre);
+  }
+
+  const actions = el('div', 'a-actions');
+  const approveBtn = el('button', 'approve', 'Approve');
+  approveBtn.type = 'button';
+  const denyBtn = el('button', 'deny', 'Deny');
+  denyBtn.type = 'button';
+  actions.append(approveBtn, denyBtn);
+  card.appendChild(actions);
+
+  const outcome = el('span', 'a-outcome');
+  outcome.hidden = true;
+  actions.appendChild(outcome);
+
+  const errEl = el('p', 'a-err');
+  errEl.hidden = true;
+  card.appendChild(errEl);
+
+  const resultEl = el('div', 'a-result');
+  resultEl.hidden = true;
+  card.appendChild(resultEl);
+
+  function setOutcome(text, kind) {
+    outcome.hidden = false;
+    outcome.textContent = text;
+    outcome.className = 'a-outcome ' + (kind === 'ok' ? 'ok' : 'no');
+    approveBtn.disabled = true;
+    denyBtn.disabled = true;
+    card.classList.add('decided');
+  }
+  function setResultText(text) {
+    if (text === undefined || text === null) return;
+    resultEl.hidden = false;
+    resultEl.textContent = text;
+  }
+  function markExpired() {
+    card.classList.add('expired');
+    setOutcome('Expired', 'no');
+  }
+  function markError(msg) {
+    errEl.hidden = false;
+    errEl.textContent = msg;
+  }
+
+  approveBtn.addEventListener('click', async function () {
+    if (approveBtn.disabled) return;
+    approveBtn.disabled = true;
+    try {
+      const r = await fetch('/api/approvals/' + encodeURIComponent(approval.id) + '/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fingerprint: approval.args_fingerprint })
+      });
+      const j = await r.json().catch(function () { return {}; });
+      if (!r.ok) {
+        approveBtn.disabled = false; // keep Deny available, and re-allow retry
+        const msg = j && (j.error || j.message) ? (j.error || j.message) : ('approve failed: HTTP ' + r.status);
+        markError(String(msg) + ' — Deny is still available.');
+        return;
+      }
+      card.classList.add('approved');
+      applyDecision(approval.id, 'Approved', 'ok', 'approved',
+        j.result !== undefined && j.result !== null
+          ? (typeof j.result === 'string' ? j.result : JSON.stringify(j.result, null, 2))
+          : null);
+    } catch (e) {
+      approveBtn.disabled = false;
+      markError('Approve request failed: ' + (e && e.message ? e.message : 'network error') + ' — Deny is still available.');
+    }
+  });
+
+  denyBtn.addEventListener('click', async function () {
+    if (denyBtn.disabled) return;
+    approveBtn.disabled = true;
+    denyBtn.disabled = true;
+    try {
+      const r = await fetch('/api/approvals/' + encodeURIComponent(approval.id) + '/deny', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const j = await r.json().catch(function () { return {}; });
+      if (!r.ok) {
+        const msg = j && (j.error || j.message) ? (j.error || j.message) : ('deny failed: HTTP ' + r.status);
+        markError(String(msg));
+        approveBtn.disabled = false;
+        denyBtn.disabled = false;
+        return;
+      }
+      card.classList.add('denied');
+      applyDecision(approval.id, 'Denied', 'no', 'denied', null);
+    } catch (e) {
+      markError('Deny request failed: ' + (e && e.message ? e.message : 'network error'));
+      approveBtn.disabled = false;
+      denyBtn.disabled = false;
+    }
+  });
+
+  return {
+    card: card, expiryEl: expiry, markExpired: markExpired,
+    approveBtn: approveBtn, denyBtn: denyBtn,
+    setOutcome: setOutcome, setResultText: setResultText
+  };
+}
+
+/* Apply a decision to BOTH copies of an approval card (chat + panel),
+   whichever one the user clicked. */
+function applyDecision(id, text, kind, statusClass, resultText) {
+  const rec = shownApprovals.get(id);
+  if (!rec) return;
+  rec.decided = true;
+  [rec.chatBuilt, rec.panelBuilt].forEach(function (built) {
+    if (!built) return;
+    built.setOutcome(text, kind);
+    if (statusClass) built.card.classList.add(statusClass);
+    if (resultText !== null && resultText !== undefined) built.setResultText(resultText);
+  });
+  const pending = Array.from(shownApprovals.values()).filter(function (v) { return !v.decided; }).length;
+  setPendingCount(pending);
+  setArdenState();
+}
+
+/* Render an approval once in the chat log and once in the Approvals panel,
+   deduped by id. Returns the record. */
+function showApproval(approval) {
+  if (!approval || !approval.id) return null;
+  if (shownApprovals.has(approval.id)) return shownApprovals.get(approval.id);
+
+  const chatBuilt = buildApprovalCard(approval);
+  const panelBuilt = buildApprovalCard(approval);
+  logEl.appendChild(chatBuilt.card);
+  approvalsListEl.appendChild(panelBuilt.card);
+  scrollDown();
+
+  const rec = {
+    approval: approval,
+    card: chatBuilt.card,
+    twinCard: panelBuilt.card,
+    chatBuilt: chatBuilt,
+    panelBuilt: panelBuilt,
+    expiryEls: [chatBuilt.expiryEl, panelBuilt.expiryEl],
+    markExpiredFns: [chatBuilt.markExpired, panelBuilt.markExpired],
+    decided: false
+  };
+  shownApprovals.set(approval.id, rec);
+  const pending = Array.from(shownApprovals.values()).filter(function (v) { return !v.decided; }).length;
+  setPendingCount(pending);
+  approvalsEmptyEl.hidden = true;
+  setArdenState();
+  return rec;
+}
+
+/* Poll /api/approvals every 5s and surface anything new. */
+async function pollApprovals() {
+  try {
+    const r = await fetch('/api/approvals');
+    if (!r.ok) return;
+    const j = await r.json();
+    const pending = Array.isArray(j.pending) ? j.pending : [];
+    pending.forEach(function (a) { showApproval(a); });
+    // Server no longer lists an approval we know about: leave the card as-is
+    // (it may have been decided from the chat copy); only refresh the count.
+    const stillPending = Array.from(shownApprovals.values()).filter(function (v) { return !v.decided; }).length;
+    setPendingCount(stillPending);
+    setArdenState();
+  } catch (e) {
+    /* server down — banner/health already cover it; stay quiet */
+  }
+}
+
+/* One-second tick: expiry countdowns + auto-expire cards. */
+function tick() {
+  shownApprovals.forEach(function (rec, id) {
+    if (rec.decided) return;
+    const t = Date.parse(rec.approval.expires_at);
+    if (isNaN(t)) return;
+    const remain = (t - Date.now()) / 1000;
+    rec.expiryEls.forEach(function (exEl) {
+      exEl.textContent = remain <= 0 ? 'expired' : 'expires in ' + fmtSeconds(remain);
+      exEl.classList.toggle('soon', remain > 0 && remain < 30);
+    });
+    if (remain <= 0) {
+      rec.markExpiredFns.forEach(function (fn) { fn(); });
+      rec.decided = true;
+      const pending = Array.from(shownApprovals.values()).filter(function (v) { return !v.decided; }).length;
+      setPendingCount(pending);
+      setArdenState();
+    }
+  });
+}
+
+/* ================= catalog ================= */
+async function loadCatalog() {
+  try {
+    const r = await fetch('/api/catalog');
+    if (!r.ok) throw new Error('catalog HTTP ' + r.status);
+    const j = await r.json();
+    catalog = Array.isArray(j.commands) ? j.commands : [];
+    catalogUnreachableEl.hidden = true;
+    renderCatalog();
+  } catch (e) {
+    catalog = [];
+    catalogListEl.innerHTML = '';
+    catalogSummaryEl.textContent = '';
+    catalogUnreachableEl.hidden = false;
+    tabCatalogCount.textContent = '';
+  }
+}
+
+function renderCatalog() {
+  const q = catalogSearchEl.value.trim().toLowerCase();
+  const layer = catalogLayerEl.value;
+  const policy = catalogPolicyEl.value;
+
+  const filtered = catalog.filter(function (c) {
+    if (layer !== 'all' && c.layer !== layer) return false;
+    if (policy !== 'all' && c.policy_class !== policy) return false;
+    if (q) {
+      const hay = ((c.name || '') + ' ' + (c.description || '')).toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+
+  const totalPy = catalog.filter(function (c) { return c.layer === 'python'; }).length;
+  const totalJs = catalog.filter(function (c) { return c.layer === 'js'; }).length;
+  const totalEx = catalog.filter(function (c) { return c.exposed; }).length;
+  catalogSummaryEl.textContent = 'Showing ' + filtered.length + ' of ' + catalog.length +
+    ' commands (' + totalPy + ' Python · ' + totalJs + ' JS · ' + totalEx + ' offered in v1)';
+
+  catalogListEl.innerHTML = '';
+  filtered.forEach(function (c) {
+    const row = el('div', 'cat-row' + (c.exposed ? '' : ' not-offered'));
+    const head = el('div', 'c-head');
+    head.appendChild(el('span', 'c-name', c.name || '(unnamed)'));
+    const tag = el('span', 'tag ' + (c.layer || ''), c.layer || '?');
+    head.appendChild(tag);
+    head.appendChild(policyBadge(c.policy_class));
+    row.appendChild(head);
+    if (c.description) row.appendChild(el('p', 'c-desc', c.description));
+    if (Array.isArray(c.aliases) && c.aliases.length) {
+      row.appendChild(el('p', 'c-desc', 'aliases: ' + c.aliases.join(', ')));
+    }
+    row.appendChild(el('div', 'c-state ' + (c.exposed ? 'offered' : 'not'),
+      c.exposed ? 'Offered in v1' : 'Not offered in v1'));
+    catalogListEl.appendChild(row);
+  });
+  catalogEmptyEl.hidden = filtered.length !== 0;
+  tabCatalogCount.textContent = catalog.length ? String(catalog.length) : '';
+}
+
+/* ================= chat / streaming ================= */
+function handleStreamEvent(obj) {
+  if (!obj || typeof obj !== 'object') return;
+  if (obj.type === 'token') {
+    if (!currentArden) {
+      currentArden = el('div', 'msg arden streaming', '');
+      logEl.appendChild(currentArden);
+    }
+    currentArden.textContent += (obj.text || '');
+    if (voiceTurnActive) voiceReplyText += (obj.text || '');
+    scrollDown();
+  } else if (obj.type === 'approval_request') {
+    if (obj.approval) showApproval(obj.approval);
+  } else if (obj.type === 'tool_result') {
+    const label = obj.tool ? String(obj.tool) : 'tool';
+    const res = obj.result !== undefined ? (typeof obj.result === 'string' ? obj.result : JSON.stringify(obj.result, null, 2)) : '';
+    logEl.appendChild(el('div', 'tool', label));
+    if (res) logEl.appendChild(el('div', 'result', res));
+    scrollDown();
+  } else if (obj.type === 'error') {
+    logEl.appendChild(el('div', 'error', obj.message || 'Arden returned an error.'));
+    scrollDown();
+  }
+  /* 'done' is handled by the stream loop ending; no element needed. */
+}
+
+/* Voice turns: the transcript goes through the exact same
+   /api/chat flow as typed text (same loop, same approval gate).
+   opts.viaVoice marks the turn so its reply can be spoken. */
+let voiceTurnActive = false;
+let voiceReplyText = '';
+
+async function sendChat(message, opts) {
+  opts = opts || {};
+  const viaVoice = !!opts.viaVoice;
+  busy = true;
+  voiceTurnActive = viaVoice;
+  voiceReplyText = '';
+  setArdenState(); // thinking
+  sendBtn.disabled = true;
+  stopBtn.hidden = false;
+  inputEl.disabled = true;
+  currentArden = null;
+  aborter = new AbortController();
+  const model = document.getElementById('model').value;
+  let turnDone = false;
+
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: message, model: model }),
+      signal: aborter.signal
+    });
+    if (!r.ok) {
+      let msg = 'chat failed: HTTP ' + r.status;
+      try {
+        const j = await r.json();
+        if (j && (j.error || j.message)) msg = String(j.error || j.message);
+      } catch (e) { /* keep default message */ }
+      logEl.appendChild(el('div', 'error', msg));
+      scrollDown();
+      // A 409 means a turn is already running. If that turn is
+      // actually stuck, offer the clear button right away.
+      if (r.status === 409) refreshTurnStatus();
+      return;
+    }
+    if (!r.body) {
+      logEl.appendChild(el('div', 'error', 'Server returned no stream.'));
+      scrollDown();
+      return;
+    }
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let done = false;
+    while (!done) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buf += decoder.decode(chunk.value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n')) !== -1) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (!line) continue;
+        const payload = line.startsWith('data:') ? line.slice(5).trim() : line;
+        if (!payload) continue;
+        let obj = null;
+        try { obj = JSON.parse(payload); } catch (e) { /* ignore malformed line */ }
+        if (!obj) continue;
+        if (obj.type === 'done') { done = true; turnDone = true; break; }
+        handleStreamEvent(obj);
+      }
+    }
+    // Flush any trailing partial line.
+    const tail = (buf + decoder.decode()).trim();
+    if (tail && !done) {
+      const payload = tail.startsWith('data:') ? tail.slice(5).trim() : tail;
+      if (payload) {
+        try {
+          const obj = JSON.parse(payload);
+          if (obj.type !== 'done') handleStreamEvent(obj);
+        } catch (e) { /* ignore */ }
+      }
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      logEl.appendChild(el('div', 'sys', 'Stopped.'));
+    } else {
+      logEl.appendChild(el('div', 'error', 'Chat request failed: ' + (e && e.message ? e.message : 'network error')));
+    }
+    scrollDown();
+  } finally {
+    const finishedArden = currentArden;
+    if (currentArden) currentArden.classList.remove('streaming');
+    currentArden = null;
+    busy = false;
+    voiceTurnActive = false;
+    aborter = null;
+    sendBtn.disabled = false;
+    stopBtn.hidden = true;
+    inputEl.disabled = false;
+    inputEl.focus();
+    setArdenState();
+    // Voice-asked turns get a spoken reply (text is already shown).
+    // Only when the turn actually finished — never for a stopped one.
+    if (viaVoice && turnDone && voiceReplyText.trim()) {
+      speakReply(voiceReplyText);
+    }
+    // Read-aloud button (v2.6): every finished assistant reply gets
+    // one, so any reply — text or voice turn — can be heard on
+    // demand. Only when the turn actually finished.
+    if (turnDone && finishedArden && finishedArden.textContent.trim()) {
+      attachReadAloud(finishedArden);
+    }
+  }
+}
+
+/* ================= stuck turn (v2.8.1) ================= */
+/* A hung turn holds the lock forever: new chats get 409 and the
+   heartbeat skips. The server reports the turn state at
+   GET /api/chat/turn; this button shows ONLY when the turn is
+   actually stuck, and clearing asks for a confirm first — a
+   healthy running turn can never be killed from here. Clearing
+   frees the lock for the next turn; the hung turn itself is left
+   alone (it ends on its own model timeout). */
+let lastTurnStatus = null;
+async function refreshTurnStatus() {
+  try {
+    const r = await fetch('/api/chat/turn');
+    if (!r.ok) throw new Error('turn status HTTP ' + r.status);
+    const j = await r.json();
+    lastTurnStatus = j;
+    clearStuckBtn.hidden = !j.stuck;
+    if (j.stuck) {
+      clearStuckBtn.title = 'Turn ' + (j.turn_id || '') + ' has been running for '
+        + fmtSeconds(Math.round(j.held_seconds || 0))
+        + ' (stuck after ' + fmtSeconds(j.stuck_after_seconds || 0)
+        + '). Clear it so a new chat can start.';
+    }
+  } catch (e) { clearStuckBtn.hidden = true; }
+}
+clearStuckBtn.addEventListener('click', async function () {
+  const j = lastTurnStatus || {};
+  const held = j.held_seconds ? fmtSeconds(Math.round(j.held_seconds)) : 'a long time';
+  if (!confirm('Clear the stuck turn? It has been running for ' + held
+    + ' and is not responding. The hung turn itself is left alone; this only frees the lock so you can chat again.')) return;
+  clearStuckBtn.disabled = true;
+  try {
+    const r = await fetch('/api/chat/clear-stuck-turn', { method: 'POST' });
+    let msg = '';
+    try {
+      const b = await r.json();
+      msg = (b && (b.error || b.message || b.reason)) || '';
+    } catch (e) { /* keep default message */ }
+    if (!r.ok) {
+      logEl.appendChild(el('div', 'error', msg || ('Could not clear the stuck turn: HTTP ' + r.status)));
+    } else {
+      logEl.appendChild(el('div', 'sys', 'Cleared the stuck turn (it had been running for ' + held + '). You can send a new message.'));
+    }
+    scrollDown();
+  } catch (e) {
+    logEl.appendChild(el('div', 'error', 'Clear failed: ' + (e && e.message ? e.message : 'network error')));
+    scrollDown();
+  } finally {
+    clearStuckBtn.disabled = false;
+    refreshTurnStatus();
+  }
+});
+
+/* ================= voice: push-to-talk (v1.2) ================= */
+/* Hold SPACE (anywhere except a text field) or hold the mic button.
+   Audio is captured with MediaRecorder (webm/opus where the browser
+   offers it), POSTed to /api/voice, and the transcript is sent
+   through the exact same sendChat as typed text — a voice-asked
+   write raises the same approval card and nothing executes without
+   approval. STT/TTS are local only (faster-whisper / Piper); when
+   either is missing the server answers 503 and the mic is disabled. */
+
+function updateSpeakerBtn() {
+  speakerBtn.textContent = speakerOn ? '🔊 voice replies' : '🔇 voice replies';
+  speakerBtn.classList.toggle('off', !speakerOn);
+  speakerBtn.setAttribute('aria-pressed', String(speakerOn));
+  speakerBtn.title = voiceTts
+    ? (speakerOn ? 'Speak replies to voice-asked turns; the 🔊 button on any reply reads it aloud' : 'Replies stay text-only unless you press the 🔊 button on a reply')
+    : 'Speech replies unavailable — no Piper voice on this server';
+  try { localStorage.setItem('arden-tts', speakerOn ? 'on' : 'off'); } catch (e) { /* private mode */ }
+}
+
+async function checkVoice() {
+  try {
+    const r = await fetch('/api/voice/status');
+    if (!r.ok) throw new Error('voice status HTTP ' + r.status);
+    const j = await r.json();
+    voiceStt = !!j.stt;
+    voiceTts = !!j.tts;
+    if (!voiceStt) {
+      micBtn.disabled = true;
+      micBtn.title = 'Voice input unavailable — ' + (j.detail || 'faster-whisper is not installed on this server');
+      voiceNoteEl.hidden = false;
+      voiceNoteEl.classList.add('warn');
+      voiceNoteEl.textContent = 'Voice input is off: ' + (j.detail || 'faster-whisper is not installed on this server.');
+    } else {
+      micBtn.disabled = false;
+      micBtn.title = 'Hold to talk (or hold Space)';
+      if (!voiceTts) {
+        voiceNoteEl.hidden = false;
+        voiceNoteEl.classList.remove('warn');
+        voiceNoteEl.textContent = 'Voice input is on; replies stay text-only — ' + (j.detail || 'no Piper voice on this server.');
+      } else {
+        voiceNoteEl.hidden = true;
+      }
+    }
+  } catch (e) {
+    micBtn.disabled = true;
+    micBtn.title = 'Voice status unknown — server unreachable';
+  }
+  updateSpeakerBtn();
+}
+
+function getAudioCtx() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function startLevelMeter() {
+  const ctx = getAudioCtx();
+  if (!ctx || !mediaStream) return;
+  try {
+    const src = ctx.createMediaStreamSource(mediaStream);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    src.connect(analyser);
+  } catch (e) { analyser = null; return; }
+  const data = new Uint8Array(analyser.fftSize);
+  const draw = function () {
+    if (!recording || !analyser) return;
+    analyser.getByteTimeDomainData(data);
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) {
+      const v = (data[i] - 128) / 128;
+      sum += v * v;
+    }
+    const rms = Math.sqrt(sum / data.length);
+    levelFillEl.style.width = Math.min(100, Math.round(rms * 320)) + '%';
+    levelRaf = requestAnimationFrame(draw);
+  };
+  levelRaf = requestAnimationFrame(draw);
+}
+
+function stopLevelMeter() {
+  if (levelRaf) cancelAnimationFrame(levelRaf);
+  levelRaf = null;
+  analyser = null;
+  levelFillEl.style.width = '0%';
+}
+
+function fmtRecTime(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+async function ensureMic() {
+  if (mediaStream) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    logEl.appendChild(el('div', 'error', 'This browser does not support microphone capture.'));
+    scrollDown();
+    return false;
+  }
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    return true;
+  } catch (e) {
+    logEl.appendChild(el('div', 'error', 'Microphone unavailable: ' + (e && e.name ? e.name : 'permission denied') + ' — allow the mic in the browser and try again.'));
+    scrollDown();
+    return false;
+  }
+}
+
+async function startRecording() {
+  if (recording || busy) return;
+  if (!voiceStt) return; // mic is disabled; nothing to do
+  if (!await ensureMic()) return;
+  recChunks = [];
+  let mime = '';
+  try {
+    const prefs = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg', ''];
+    for (let i = 0; i < prefs.length; i++) {
+      if (!prefs[i] || MediaRecorder.isTypeSupported(prefs[i])) { mime = prefs[i]; break; }
+    }
+  } catch (e) { mime = ''; }
+  try {
+    mediaRecorder = mime ? new MediaRecorder(mediaStream, { mimeType: mime }) : new MediaRecorder(mediaStream);
+  } catch (e) {
+    logEl.appendChild(el('div', 'error', 'Could not start recording: ' + (e && e.message ? e.message : e)));
+    scrollDown();
+    return;
+  }
+  mediaRecorder.ondataavailable = function (e) {
+    if (e.data && e.data.size) recChunks.push(e.data);
+  };
+  mediaRecorder.onstop = sendVoiceRecording;
+  try {
+    mediaRecorder.start(250);
+  } catch (e) {
+    logEl.appendChild(el('div', 'error', 'Could not start recording: ' + (e && e.message ? e.message : e)));
+    scrollDown();
+    return;
+  }
+  recording = true;
+  recStart = Date.now();
+  recTimeEl.textContent = '0:00';
+  recIndicatorEl.classList.add('show');
+  micBtn.classList.add('recording');
+  recTimer = setInterval(function () {
+    recTimeEl.textContent = fmtRecTime(Date.now() - recStart);
+  }, 500);
+  startLevelMeter();
+  setArdenState(); // listening
+}
+
+function stopRecording() {
+  if (!recording) return;
+  recording = false;
+  if (recTimer) { clearInterval(recTimer); recTimer = null; }
+  recIndicatorEl.classList.remove('show');
+  micBtn.classList.remove('recording');
+  stopLevelMeter();
+  setArdenState();
+  try {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    else sendVoiceRecording();
+  } catch (e) {
+    sendVoiceRecording();
+  }
+}
+
+async function sendVoiceRecording() {
+  const chunks = recChunks;
+  recChunks = [];
+  if (!chunks.length) return;
+  const blob = new Blob(chunks, { type: (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm' });
+  if (!blob.size) {
+    logEl.appendChild(el('div', 'sys', "Didn't catch any audio."));
+    scrollDown();
+    return;
+  }
+  try {
+    const r = await fetch('/api/voice', { method: 'POST', body: blob });
+    const j = await r.json().catch(function () { return {}; });
+    if (!r.ok) {
+      const msg = j && (j.error || j.message) ? (j.error || j.message) : ('voice failed: HTTP ' + r.status);
+      logEl.appendChild(el('div', 'error', String(msg)));
+      scrollDown();
+      return;
+    }
+    const text = (j.transcript || '').trim();
+    if (!text) {
+      logEl.appendChild(el('div', 'sys', "I didn't catch anything — try again, a little closer to the mic."));
+      scrollDown();
+      return;
+    }
+    logEl.appendChild(el('div', 'msg user', text));
+    scrollDown();
+    sendChat(text, { viaVoice: true });
+  } catch (e) {
+    logEl.appendChild(el('div', 'error', 'Voice request failed: ' + (e && e.message ? e.message : 'network error')));
+    scrollDown();
+  }
+}
+
+async function speakReply(text, force) {
+  // force (v2.6): the read-aloud button is an explicit request, so
+  // it speaks even when the speaker toggle is off. Without force
+  // the toggle still rules, exactly as before.
+  if ((!force && !speakerOn) || !voiceTts) return;
+  const spoken = (text || '').trim();
+  if (!spoken) return;
+  try {
+    const r = await fetch('/api/voice/speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: spoken.slice(0, 4000) })
+    });
+    if (!r.ok) return; // TTS unavailable — the text reply is already shown
+    const buf = await r.arrayBuffer();
+    if (!buf.byteLength) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const audioBuf = await ctx.decodeAudioData(buf);
+    const src = ctx.createBufferSource();
+    src.buffer = audioBuf;
+    src.connect(ctx.destination);
+    speaking = true;
+    setArdenState(); // speaking
+    src.onended = function () { speaking = false; setArdenState(); };
+    src.start();
+  } catch (e) {
+    speaking = false;
+    setArdenState(); // silent: the text reply is already there
+  }
+}
+
+/* Read-aloud button (v2.6): one on every finished assistant reply.
+   The click speaks that reply in Arden's Piper/Irina voice through
+   the same /api/voice/speak path as voice-asked replies — forced, so
+   it works even when the speaker toggle is off. The reply text is
+   captured before the button is appended, so the button's own label
+   is never spoken. */
+function attachReadAloud(bubble) {
+  const text = bubble.textContent;
+  const btn = el('button', 'read-aloud', '🔊 Read aloud');
+  btn.type = 'button';
+  btn.title = 'Hear this reply in Arden\'s voice';
+  btn.addEventListener('click', function () {
+    if (!voiceTts) {
+      logEl.appendChild(el('div', 'error', 'Speech replies unavailable — no Piper voice on this server.'));
+      scrollDown();
+      return;
+    }
+    speakReply(text, true);
+  });
+  bubble.appendChild(btn);
+}
+
+/* Mic button: hold to talk. */
+micBtn.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  startRecording();
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
+  micBtn.addEventListener(ev, function () { stopRecording(); });
+});
+micBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+/* SPACE: hold to talk — only when focus is NOT in a text field, so
+   typing keeps working. preventDefault stops page scroll and button
+   activation while recording. */
+document.addEventListener('keydown', function (e) {
+  if (e.code !== 'Space' || e.repeat) return;
+  const t = e.target;
+  if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  if (!voiceStt || recording || busy) return;
+  e.preventDefault();
+  startRecording();
+});
+document.addEventListener('keyup', function (e) {
+  if (e.code !== 'Space') return;
+  if (recording) {
+    e.preventDefault();
+    stopRecording();
+  }
+});
+
+speakerBtn.addEventListener('click', function () {
+  speakerOn = !speakerOn;
+  updateSpeakerBtn();
+});
+
+/* ================= wiring ================= */
+document.getElementById('form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  const text = inputEl.value.trim();
+  if (!text || busy) return;
+  logEl.appendChild(el('div', 'msg user', text));
+  inputEl.value = '';
+  inputEl.style.height = 'auto';
+  scrollDown();
+  sendChat(text);
+});
+
+inputEl.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    document.getElementById('form').requestSubmit();
+  }
+});
+inputEl.addEventListener('input', function () {
+  inputEl.style.height = 'auto';
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + 'px';
+});
+
+stopBtn.addEventListener('click', function () {
+  if (aborter) aborter.abort();
+});
+
+function switchTab(which) {
+  const ap = document.getElementById('tab-approvals');
+  const ct = document.getElementById('tab-catalog');
+  const pa = document.getElementById('panel-approvals');
+  const pc = document.getElementById('panel-catalog');
+  const showCatalog = which === 'catalog';
+  ap.classList.toggle('active', !showCatalog);
+  ct.classList.toggle('active', showCatalog);
+  pa.classList.toggle('active', !showCatalog);
+  pc.classList.toggle('active', showCatalog);
+}
+document.getElementById('tab-approvals').addEventListener('click', function () { switchTab('approvals'); });
+document.getElementById('tab-catalog').addEventListener('click', function () { switchTab('catalog'); });
+pendingBadge.addEventListener('click', function () { switchTab('approvals'); });
+
+catalogSearchEl.addEventListener('input', renderCatalog);
+catalogLayerEl.addEventListener('change', renderCatalog);
+catalogPolicyEl.addEventListener('change', renderCatalog);
+
+/* ================= heartbeat (v2.2) ================= */
+let heartbeatOn = true;
+async function refreshHeartbeat() {
+  try {
+    const r = await fetch('/api/heartbeat');
+    if (!r.ok) throw new Error('heartbeat HTTP ' + r.status);
+    const j = await r.json();
+    heartbeatOn = !!j.enabled;
+    heartbeatBtn.textContent = heartbeatOn
+      ? '💓 heartbeat on' + (j.interval_minutes ? ' · ' + j.interval_minutes + 'm' : '')
+      : '💓 heartbeat off';
+    heartbeatBtn.setAttribute('aria-pressed', String(heartbeatOn));
+    heartbeatBtn.title = heartbeatOn
+      ? 'Heartbeat on: Arden inventories the project and does one focused job every '
+        + (j.interval_minutes || 30) + ' minutes (off while you chat). Click to turn off.'
+      : 'Heartbeat off. Click to turn it back on.';
+  } catch (e) {
+    heartbeatBtn.textContent = '💓 heartbeat ?';
+    heartbeatBtn.title = 'Heartbeat status unknown (server unreachable?)';
+  }
+}
+heartbeatBtn.addEventListener('click', async function () {
+  try {
+    const r = await fetch('/api/heartbeat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !heartbeatOn }),
+    });
+    if (!r.ok) throw new Error('heartbeat HTTP ' + r.status);
+    await refreshHeartbeat();
+  } catch (e) {
+    heartbeatBtn.textContent = '💓 heartbeat ?';
+  }
+});
+
+/* ================= boot ================= */
+checkHealth();
+loadCatalog();
+pollApprovals();
+checkVoice();
+setArdenState();
+refreshHeartbeat();
+refreshTurnStatus();
+setInterval(checkHealth, 15000);
+setInterval(pollApprovals, 5000);
+setInterval(refreshTurnStatus, 5000);
+setInterval(tick, 1000);
+setInterval(loadCatalog, 60000);
+setInterval(refreshHeartbeat, 30000);
+logEl.appendChild(el('div', 'sys', 'Arden browser UI v2.7. Everything runs on this machine — nothing leaves it.'));
+</script>
+</body>
+</html>

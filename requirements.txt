@@ -1,0 +1,14 @@
+fastapi==0.163.1
+uvicorn==0.54.0
+
+# Optional, for local voice (v1.2) — only needed on the laptop, never
+# required to boot. Without them the server runs normally and the
+# voice endpoints answer 503 "voice_unavailable" (the UI disables
+# the mic). Install on the laptop with:
+#   .venv/bin/pip install faster-whisper piper-tts
+# faster-whisper  # speech-to-text (STT); needs its model on disk
+#                 # (Talkernal already has it; ARDEN_WHISPER_MODEL,
+#                 # default "base")
+# piper-tts       # text-to-speech (TTS); also needs a Piper voice
+#                 # model (.onnx + .onnx.json) — see README "Voice"
+#                 # for the ru_RU-irina-medium download step.

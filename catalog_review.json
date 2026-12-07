@@ -1,0 +1,1604 @@
+{
+ "generated_from": "newer Python registry backups/ante/command_registry.py (101 effective) + live JS engine src/arden/core/arden-engine.js (62)",
+ "counts": {
+  "python": 101,
+  "js": 62,
+  "total": 163,
+  "exposed": 22
+ },
+ "policy_class_counts": {
+  "read_only": 93,
+  "workspace_write": 35,
+  "host_execution": 26,
+  "financial": 4,
+  "external_side_effect": 5
+ },
+ "entries": [
+  {
+   "name": "/agent:list",
+   "layer": "python",
+   "aliases": [],
+   "description": "List all spawned agents",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists spawned agents from the workspace engine (ArdenEngine.agent_orchestrator). Read-only."
+  },
+  {
+   "name": "/agent:spawn",
+   "layer": "python",
+   "aliases": [],
+   "description": "Spawn a new agent   Usage: /agent:spawn <role> [task]   Roles: code, test, bugfix, feature, infra, auto, idea",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Spawns an agent record in the workspace engine and persists it to engine state. Agents simulate work (1.5 s sleep) on the Python side; the spawn itself is a state mutation."
+  },
+  {
+   "name": "/auto-model",
+   "layer": "python",
+   "aliases": [
+    "/auto",
+    "/best-model",
+    "/which-model"
+   ],
+   "description": "Analyze a task and show which model Arden would pick   Usage: /auto-model <task description>   Examples:     /auto-model write a Python trading bot     /auto-model create a poem about cats     /auto-model solve this math equation   Use --role <role> to hint at the expected role   Use --load to also load the model onto the server   Use --json for raw JSON output",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Shells out to ante/arden/auto_model_bridge.py as a subprocess (registry _call_auto_bridge). --load can load a model. Path is wrong under the inner registry root (P2-19), so it silently reports 'bridge unavailable' there."
+  },
+  {
+   "name": "/auto-model:classify",
+   "layer": "python",
+   "aliases": [],
+   "description": "Quickly classify a task without full model assignment   Usage: /auto-model:classify <task description>",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Same subprocess bridge as /auto-model (classify only, no model load)."
+  },
+  {
+   "name": "/auto-model:health",
+   "layer": "python",
+   "aliases": [],
+   "description": "Check auto-model bridge + LM Studio server health",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Same subprocess bridge as /auto-model (--health probe)."
+  },
+  {
+   "name": "/auto-model:models",
+   "layer": "python",
+   "aliases": [],
+   "description": "List all registered models with capability profiles",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Same subprocess bridge as /auto-model (lists model capability profiles)."
+  },
+  {
+   "name": "/benchmark",
+   "layer": "python",
+   "aliases": [],
+   "description": "Force re-benchmark all stale models",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Lazy: model_orchestrator.integration_bridge.force_benchmark \u2014 forces re-benchmark of stale models (loads/runs models). Lazy target does NOT resolve from the newer registry's root (audit P2.9: backups/model_orchestrator/ missing); handler reports 'not available' there."
+  },
+  {
+   "name": "/bot:list",
+   "layer": "python",
+   "aliases": [
+    "/bot:status",
+    "/bots"
+   ],
+   "description": "List all bots with status (running/stopped/crashed), uptime, heartbeat, and restart count   Usage: /bot:list",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.bot_manager.bot_list_handler \u2014 lists bot statuses from BotManager. Read-only."
+  },
+  {
+   "name": "/bot:restart",
+   "layer": "python",
+   "aliases": [],
+   "description": "Restart a specific bot by name   Usage: /bot:restart <bot_name>",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Lazy: agents.bot_manager.bot_restart_handler \u2014 restarts a bot process via BotManager. The bots trade live, so restarting one is safety-critical process control."
+  },
+  {
+   "name": "/bot:start",
+   "layer": "python",
+   "aliases": [],
+   "description": "Start a specific bot by name   Usage: /bot:start <bot_name>   See /bot:list for available bots.",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Lazy: agents.bot_manager.bot_start_handler \u2014 starts a bot process via BotManager. The bots trade live; starting one arms live trading activity."
+  },
+  {
+   "name": "/bot:stop",
+   "layer": "python",
+   "aliases": [],
+   "description": "Stop a specific bot by name   Usage: /bot:stop <bot_name>",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Lazy: agents.bot_manager.bot_stop_handler \u2014 stops a bot process via BotManager."
+  },
+  {
+   "name": "/bots:leaderboard",
+   "layer": "python",
+   "aliases": [
+    "/bot-perf",
+    "/botperf:leaderboard",
+    "/perf"
+   ],
+   "description": "Show bot performance leaderboard   Usage: /bots:leaderboard [min_trades=1]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.bot_performance_tracker.leaderboard_handler \u2014 reads recorded bot performance. Read-only."
+  },
+  {
+   "name": "/bots:record",
+   "layer": "python",
+   "aliases": [],
+   "description": "Manually record a bot trade result   Usage: /bots:record <bot_id> <pnl> [confidence]   Example: /bots:record arbitrage_agent 12.50 0.8",
+   "policy_class": "financial",
+   "exposed": false,
+   "review_note": "Lazy: agents.bot_performance_tracker.record_trade_handler \u2014 manually writes a trade result (pnl) into bot performance records. Mutates trading data; no money moves, but the record feeds trading decisions."
+  },
+  {
+   "name": "/brand",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show or switch active ZAM brand   Usage: /brand [brand_name]",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Lazy: ante.zam_brand.brand_handler \u2014 show is read-only, but switch persists the active brand to a state file (_save_state). Strongest effect governs."
+  },
+  {
+   "name": "/code:commit",
+   "layer": "python",
+   "aliases": [],
+   "description": "AI generate a git commit message from diff   Usage: /code:commit",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P2-03): reads the git diff and discards it, then returns placeholder text '(Direct LM Studio query \u2014 run in terminal for response)'. Never calls a model. The working replacement is arden_code.py."
+  },
+  {
+   "name": "/code:complete",
+   "layer": "python",
+   "aliases": [],
+   "description": "AI complete code at cursor   Usage: /code:complete <context>",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P2-03): returns placeholder text, never calls a model."
+  },
+  {
+   "name": "/code:explain",
+   "layer": "python",
+   "aliases": [],
+   "description": "AI explain a code block   Usage: /code:explain <file> [lines]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P2-03): returns placeholder text, never calls a model."
+  },
+  {
+   "name": "/code:review",
+   "layer": "python",
+   "aliases": [],
+   "description": "AI review code for bugs/improvements   Usage: /code:review <file>",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P2-03): returns placeholder text, never calls a model."
+  },
+  {
+   "name": "/code:test",
+   "layer": "python",
+   "aliases": [],
+   "description": "AI generate unit tests for code   Usage: /code:test <file> [--framework pytest]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P2-03): returns placeholder text, never calls a model."
+  },
+  {
+   "name": "/commands",
+   "layer": "python",
+   "aliases": [],
+   "description": "Alias for /help",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Alias for /help. Exposed in v1 as catalog lookup (GET /api/catalog), not as the legacy handler."
+  },
+  {
+   "name": "/dir",
+   "layer": "python",
+   "aliases": [],
+   "description": "List files in a directory   Usage: /dir [path=.]",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Lists directory contents (ANTE_DIR-joined). Exposed in v1 as the new confined workspace.list tool."
+  },
+  {
+   "name": "/echo",
+   "layer": "python",
+   "aliases": [],
+   "description": "Echo back the input (for testing)",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Echoes input back. No side effect; no v1 value."
+  },
+  {
+   "name": "/edit:create",
+   "layer": "python",
+   "aliases": [],
+   "description": "Create a new file   Usage: /edit:create <path> [content]",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Creates a file via the ArdenEngine editor module (ante/arden/modules/editor.py). No path confinement (S4): _resolve accepts absolute paths and never checks the workspace root. DO NOT EXPOSE as-is."
+  },
+  {
+   "name": "/edit:delete",
+   "layer": "python",
+   "aliases": [],
+   "description": "Delete a range of lines   Usage: /edit:delete <path> <start_line> <end_line>",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Deletes a range of lines via the editor module (delete_lines). DO NOT EXPOSE as-is: same unconfined editor as /edit:write (S4); the module's delete_path is the named do-not-expose primitive."
+  },
+  {
+   "name": "/edit:insert",
+   "layer": "python",
+   "aliases": [],
+   "description": "Insert content at a line number   Usage: /edit:insert <path> <line_num> <content>",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Inserts lines via the unconfined editor module (S4). DO NOT EXPOSE as-is."
+  },
+  {
+   "name": "/edit:read",
+   "layer": "python",
+   "aliases": [],
+   "description": "Read a file's contents   Usage: /edit:read <path>",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Reads a file via the editor module. Real behavior is read-only; the workspace contract conservatively classed it workspace_write in live testing. Exposed in v1 ONLY as the new confined workspace.read tool \u2014 the legacy editor handler is NOT wired."
+  },
+  {
+   "name": "/edit:rename",
+   "layer": "python",
+   "aliases": [],
+   "description": "Rename or move a file   Usage: /edit:rename <src> <dst>",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Renames/moves a file via the editor module. DO NOT EXPOSE: editor.rename/delete_path have no path confinement (S4) \u2014 rename can move any file the process can touch."
+  },
+  {
+   "name": "/edit:replace",
+   "layer": "python",
+   "aliases": [],
+   "description": "Search and replace in a file   Usage: /edit:replace <path> <search> <replace>   Use --regex for regex mode.",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Search-and-replace via the unconfined editor module (S4). DO NOT EXPOSE as-is."
+  },
+  {
+   "name": "/edit:write",
+   "layer": "python",
+   "aliases": [],
+   "description": "Write content to a file (creates dirs, backups old)   Usage: /edit:write <path> <content>",
+   "policy_class": "workspace_write",
+   "exposed": true,
+   "review_note": "Writes a file via the editor module (with .bak_ backup). Exposed in v1 ONLY as the new confined workspace.write tool with diff preview + one-time approval \u2014 the legacy unconfined editor handler is NOT wired."
+  },
+  {
+   "name": "/emergency-stop",
+   "layer": "python",
+   "aliases": [
+    "/estop"
+   ],
+   "description": "Trigger or clear emergency stop   Usage: /emergency-stop [set|clear]",
+   "policy_class": "financial",
+   "exposed": false,
+   "review_note": "Sets or clears the ante:emergency_stop:active flag in Redis \u2014 changes live trading halt state. Catalog heuristic said host_execution; real effect is financial/trading-state. Never expose a 'clear' path in the UI without the trading gates."
+  },
+  {
+   "name": "/env",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show environment variables (keys only)",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: prints every environment variable VALUE (truncated to 60 chars) despite its docstring promising keys only (P2-04, all three registry copies). Fix to keys-only with redaction before any exposure."
+  },
+  {
+   "name": "/file:list",
+   "layer": "python",
+   "aliases": [],
+   "description": "List files in a directory   Usage: /file:list [path]",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Lists files via the workspace engine file browser. Exposed in v1 as the new confined workspace.list tool."
+  },
+  {
+   "name": "/file:read",
+   "layer": "python",
+   "aliases": [],
+   "description": "Read a file's contents   Usage: /file:read <path>",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Reads a file via the workspace engine file browser (binary refused). Exposed in v1 as the new confined workspace.read tool."
+  },
+  {
+   "name": "/file:search",
+   "layer": "python",
+   "aliases": [],
+   "description": "Search for files by name pattern   Usage: /file:search <pattern>",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Searches files by name pattern via the engine file browser. Exposed in v1 as the new confined workspace.search tool."
+  },
+  {
+   "name": "/fusion:divergences",
+   "layer": "python",
+   "aliases": [
+    "/fusion:div"
+   ],
+   "description": "Show recent divergence events between bots   Usage: /fusion:divergences [count=10]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.signal_fusion \u2014 reads recent divergence events between bots. Read-only."
+  },
+  {
+   "name": "/fusion:status",
+   "layer": "python",
+   "aliases": [
+    "/fusion"
+   ],
+   "description": "Show Signal Fusion Engine status: pipeline stats, bot trust priors, and recent divergences   Usage: /fusion:status",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.signal_fusion \u2014 reads Signal Fusion Engine status. Read-only."
+  },
+  {
+   "name": "/git:branch",
+   "layer": "python",
+   "aliases": [],
+   "description": "List/create/switch branches   Usage: /git:branch list | /git:branch create <name> | /git:branch switch <name>",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "list is read-only, but create/switch changes branches/HEAD via the engine GitOps wrapper. Strongest effect governs."
+  },
+  {
+   "name": "/git:commit",
+   "layer": "python",
+   "aliases": [],
+   "description": "Stage all and commit   Usage: /git:commit <message>",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Stages all changes and commits via the engine GitOps wrapper (git subprocess). Contract class: host_execution."
+  },
+  {
+   "name": "/git:diff",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show unstaged diff   Usage: /git:diff [--staged]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Shows unstaged diff. Read-only."
+  },
+  {
+   "name": "/git:log",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show recent commits   Usage: /git:log [count=10]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Shows recent commits. Read-only."
+  },
+  {
+   "name": "/git:push",
+   "layer": "python",
+   "aliases": [],
+   "description": "Push to remote   Usage: /git:push [remote=branch]",
+   "policy_class": "external_side_effect",
+   "exposed": false,
+   "review_note": "Pushes to a remote via GitOps. External side effect; needs approval if ever exposed."
+  },
+  {
+   "name": "/git:status",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show git working tree status",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Shows working-tree status. Read-only."
+  },
+  {
+   "name": "/hedge:pairs",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show top correlated asset pairs   Usage: /hedge:pairs",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.hedge_manager \u2014 reads top correlated asset pairs. Read-only."
+  },
+  {
+   "name": "/hedge:status",
+   "layer": "python",
+   "aliases": [
+    "/hedge"
+   ],
+   "description": "Show hedge manager status including correlation matrix, active hedges, and pair signals   Usage: /hedge:status",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.hedge_manager \u2014 reads hedge manager status. Read-only."
+  },
+  {
+   "name": "/help",
+   "layer": "python",
+   "aliases": [
+    "/?",
+    "/h"
+   ],
+   "description": "Show this help message",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Shows the categorized command listing. Exposed in v1 as catalog lookup (GET /api/catalog)."
+  },
+  {
+   "name": "/idea:brainstorm",
+   "layer": "python",
+   "aliases": [],
+   "description": "Brainstorm multiple ideas around a topic   Usage: /idea:brainstorm <topic>",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Generates ideas via the engine idea engine and persists them to engine state."
+  },
+  {
+   "name": "/idea:list",
+   "layer": "python",
+   "aliases": [],
+   "description": "List all generated ideas",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists generated ideas from engine state. Read-only."
+  },
+  {
+   "name": "/idea:new",
+   "layer": "python",
+   "aliases": [],
+   "description": "Generate a new business idea   Usage: /idea:new <prompt> [--template standard]",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Generates an idea and persists it to engine state."
+  },
+  {
+   "name": "/ideas",
+   "layer": "python",
+   "aliases": [],
+   "description": "Generate AI-powered business or project ideas   Usage: /ideas [count=5] [context=...]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: ante.idea_incubator.ideas_handler \u2014 model call (Ollama port in the plain-talk zip; LM Studio in-tree). Persists generated ideas to data/ JSON cache \u2014 incidental cache write, not user data."
+  },
+  {
+   "name": "/logs",
+   "layer": "python",
+   "aliases": [],
+   "description": "Tail last N log lines from a component   Usage: /logs <component_name> [lines=20]",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Tails the last N log lines of a component. Read-only info tool; exposed in v1."
+  },
+  {
+   "name": "/meta:forget",
+   "layer": "python",
+   "aliases": [],
+   "description": "Reset Meta-LLM in-memory learning (preserves database)   Usage: /meta:forget",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: meta_llm_core.command_integration \u2014 resets the in-memory learner and orchestrator; experience database is preserved and no file is written. Runtime-state reset only."
+  },
+  {
+   "name": "/meta:history",
+   "layer": "python",
+   "aliases": [
+    "/meta:recent"
+   ],
+   "description": "Show recent Meta-LLM thoughts   Usage: /meta:history [count=10]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: meta_llm_core.command_integration \u2014 reads recent Meta-LLM thoughts. Read-only."
+  },
+  {
+   "name": "/meta:models",
+   "layer": "python",
+   "aliases": [
+    "/meta:leaderboard",
+    "/meta:rankings"
+   ],
+   "description": "List all known models with rankings per task category   Usage: /meta:models",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: meta_llm_core.command_integration \u2014 lists known models with rankings. Read-only."
+  },
+  {
+   "name": "/meta:reflect",
+   "layer": "python",
+   "aliases": [
+    "/meta:analyze",
+    "/meta:self"
+   ],
+   "description": "Meta-LLM reflects on its own performance and learning   Usage: /meta:reflect",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: meta_llm_core.command_integration \u2014 Meta-LLM reflects on its performance (model call / read of thought history). No execution."
+  },
+  {
+   "name": "/meta:route",
+   "layer": "python",
+   "aliases": [
+    "/meta:analyze"
+   ],
+   "description": "Analyze how Meta-LLM would route a task (no execution)   Usage: /meta:route <task description>",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: meta_llm_core.command_integration \u2014 analyzes how Meta-LLM would route a task; no execution."
+  },
+  {
+   "name": "/meta:status",
+   "layer": "python",
+   "aliases": [
+    "/meta:health",
+    "/meta:info"
+   ],
+   "description": "Show Meta-LLM system status and learning statistics   Usage: /meta:status",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: meta_llm_core.command_integration \u2014 reads Meta-LLM status and learning statistics. Read-only."
+  },
+  {
+   "name": "/meta:think",
+   "layer": "python",
+   "aliases": [
+    "/meta:ask",
+    "/meta:query"
+   ],
+   "description": "Meta-LLM thinks about a prompt \u2014 routes through best model   Usage: /meta:think <prompt>",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: meta_llm_core.command_integration \u2014 routes a prompt through the best model (LM Studio call). Model call only; think() plans actions but never executes them (audit P2.5)."
+  },
+  {
+   "name": "/meta:train",
+   "layer": "python",
+   "aliases": [
+    "/meta:learn"
+   ],
+   "description": "Train Meta-LLM by forcing model discovery and benchmark   Usage: /meta:train [category]",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Lazy: meta_llm_core.command_integration \u2014 forces model discovery and benchmark, reflects, and syncs the learner to its database. Runs model work; not a file edit."
+  },
+  {
+   "name": "/models",
+   "layer": "python",
+   "aliases": [
+    "/model-list"
+   ],
+   "description": "List all registered LLM models and capabilities",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: model_orchestrator.integration_bridge.get_registry_summary \u2014 lists registered LLM models. Lazy target does NOT resolve from the newer registry's root (audit P2.9)."
+  },
+  {
+   "name": "/orchestrator",
+   "layer": "python",
+   "aliases": [
+    "/orch"
+   ],
+   "description": "Show orchestrator status and assignments",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: model_orchestrator.integration_bridge.show_status \u2014 orchestrator status. Lazy target does NOT resolve from the newer registry's root (audit P2.9)."
+  },
+  {
+   "name": "/pipeline",
+   "layer": "python",
+   "aliases": [
+    "/pipe"
+   ],
+   "description": "Run a content/data pipeline   Usage: /pipeline <type> [param=value ...]   Types: content, leadgen, data, seo, affiliate, jewelry",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Lazy: model_orchestrator.integration_bridge.run_pipeline \u2014 runs a content/data pipeline. Executes work, not a read. Lazy target does NOT resolve from the newer registry's root (audit P2.9)."
+  },
+  {
+   "name": "/pnl",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show session profit & loss",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Reads session P&L from Redis. Catalog heuristic classed it financial by name; real behavior is a read-only query \u2014 no money moves. Still unexposed in v1 (trading data)."
+  },
+  {
+   "name": "/portfolio",
+   "layer": "python",
+   "aliases": [
+    "/pf",
+    "/port"
+   ],
+   "description": "Show portfolio summary including positions, P&L, and allocation   Usage: /portfolio",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.portfolio_manager.portfolio_summary_handler \u2014 reads a portfolio summary (positions, P&L, allocation). Catalog heuristic classed it financial by name; real behavior is a read-only query. The contract's live test classed it financial and stopped at approval \u2014 conservative, but the handler itself only reads."
+  },
+  {
+   "name": "/portfolio:rebalance",
+   "layer": "python",
+   "aliases": [
+    "/rebalance"
+   ],
+   "description": "Show rebalancing recommendations based on target allocation drift   Usage: /portfolio:rebalance",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.portfolio_manager.portfolio_rebalance_handler \u2014 shows rebalancing RECOMMENDATIONS only; executes no trade and changes no allocation."
+  },
+  {
+   "name": "/project:create",
+   "layer": "python",
+   "aliases": [],
+   "description": "Create a new project   Usage: /project:create <name> [template]   Templates: default, web-app, python-module, business-idea",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Creates a project from a template via the engine project manager (writes directories/files)."
+  },
+  {
+   "name": "/project:health",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show project health metrics   Usage: /project:health [path]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Project health metrics via the code indexer. Read-only."
+  },
+  {
+   "name": "/project:index",
+   "layer": "python",
+   "aliases": [],
+   "description": "Index project symbols (AST parse)   Usage: /project:index [path]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Indexes project symbols via AST parse (in-memory code indexer). Read-only."
+  },
+  {
+   "name": "/project:list",
+   "layer": "python",
+   "aliases": [],
+   "description": "List all workspace projects",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists workspace projects from engine state. Read-only."
+  },
+  {
+   "name": "/project:open",
+   "layer": "python",
+   "aliases": [],
+   "description": "Open a project as active   Usage: /project:open <name>",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Sets the active project in engine state (~/.arden/state.json). State mutation, not a file edit."
+  },
+  {
+   "name": "/restart",
+   "layer": "python",
+   "aliases": [],
+   "description": "Restart a component   Usage: /restart <component_name>",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Restarts a component via the process manager (BotManager). Process control."
+  },
+  {
+   "name": "/search:defs",
+   "layer": "python",
+   "aliases": [],
+   "description": "Find function/class definitions   Usage: /search:defs <name>",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Finds function/class definitions via the code indexer. Read-only."
+  },
+  {
+   "name": "/search:refs",
+   "layer": "python",
+   "aliases": [],
+   "description": "Find references to a symbol across code   Usage: /search:refs <name>",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Finds references to a symbol via the code indexer. Read-only."
+  },
+  {
+   "name": "/search:text",
+   "layer": "python",
+   "aliases": [],
+   "description": "Full-text grep across files   Usage: /search:text <pattern> [--regex] [--glob *.py]",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Full-text grep via the editor module's search_text. Exposed in v1 as the new confined workspace.search tool."
+  },
+  {
+   "name": "/services",
+   "layer": "python",
+   "aliases": [],
+   "description": "List all registered infrastructure services",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Lists registered infrastructure services (from core.launcher_utils). Read-only info tool; exposed in v1."
+  },
+  {
+   "name": "/signals:history",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show recent signals from the pipeline   Usage: /signals:history [count=10]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Reads recent signals from the Redis pipeline. Read-only."
+  },
+  {
+   "name": "/signals:inject",
+   "layer": "python",
+   "aliases": [],
+   "description": "Inject a test signal into the pipeline   Usage: /signals:inject <bot_id> <BUY|SELL> <asset> <confidence>   Example: /signals:inject test_bot BUY BTC-USD 0.85",
+   "policy_class": "financial",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: publishes a test signal into the live Redis signal pipeline (publish_signal) \u2014 an injected signal can trigger real trading decisions downstream."
+  },
+  {
+   "name": "/site",
+   "layer": "python",
+   "aliases": [
+    "/site:help"
+   ],
+   "description": "AristocraticTrash.com site management   Usage: /site:status, /site:products, /site:add, /site:update,          /site:delete, /site:deploy, /site:orders, /site:inventory   See /site:help for full usage.",
+   "policy_class": "external_side_effect",
+   "exposed": false,
+   "review_note": "Lazy: ante.site_handler.site_handler \u2014 multiplexes ALL /site:* subcommands (status/products/add/update/deploy/orders/inventory/info) on the first word. Strongest reachable effect is deploy (external). Gate at the subcommand level; do not expose the bare multiplexer."
+  },
+  {
+   "name": "/site:add",
+   "layer": "python",
+   "aliases": [
+    "/site:create"
+   ],
+   "description": "Add a product (updates shop.js)   Usage: /site:add \"<name>\" <price> <category>   Flags: --desc \"...\" --materials a,b --inventory N --featured",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 adds a product (updates shop.js via ZAMSiteManager)."
+  },
+  {
+   "name": "/site:delete",
+   "layer": "python",
+   "aliases": [
+    "/site:rm"
+   ],
+   "description": "Soft-delete a product   Usage: /site:delete <product_id>",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 soft-deletes a product (shop data mutation)."
+  },
+  {
+   "name": "/site:deploy",
+   "layer": "python",
+   "aliases": [
+    "/site:push"
+   ],
+   "description": "Deploy site to production server   Usage: /site:deploy [host] [user] [--rsync]",
+   "policy_class": "external_side_effect",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 deploys the site to a production host via SFTP (paramiko) or rsync --delete over SSH. DO NOT EXPOSE without approval; rsync --delete is destructive on the remote side."
+  },
+  {
+   "name": "/site:info",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show detailed site info",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 detailed site info. Read-only."
+  },
+  {
+   "name": "/site:inventory",
+   "layer": "python",
+   "aliases": [
+    "/site:stock"
+   ],
+   "description": "Check low-stock items   Usage: /site:inventory [threshold=3]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 low-stock check. Read-only."
+  },
+  {
+   "name": "/site:orders",
+   "layer": "python",
+   "aliases": [],
+   "description": "List orders   Usage: /site:orders [status]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 lists orders. Read-only."
+  },
+  {
+   "name": "/site:products",
+   "layer": "python",
+   "aliases": [
+    "/site:list",
+    "/site:ls"
+   ],
+   "description": "List all active products   Usage: /site:products [category]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 lists active products. Read-only."
+  },
+  {
+   "name": "/site:status",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show site health snapshot",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 site health snapshot. Read-only."
+  },
+  {
+   "name": "/site:update",
+   "layer": "python",
+   "aliases": [
+    "/site:edit"
+   ],
+   "description": "Update a product field   Usage: /site:update <product_id> field=value",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Lazy: site_handler \u2014 updates a product field (shop.js mutation)."
+  },
+  {
+   "name": "/slashcommander",
+   "layer": "python",
+   "aliases": [
+    "/commander",
+    "/makecommand"
+   ],
+   "description": "Arden writes his own /commands at runtime.   Usage: /slashcommander create <name> --handler <code> --help <text>          /slashcommander create <name> --ai-prompt '<description>'          /slashcommander list          /slashcommander delete <name>          /slashcommander --interactive   Arden can use --ai-prompt to have LM Studio write the handler code.",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: lazy ante.skill_slashcommander \u2014 Arden writes his own /commands at runtime and the handler exec()s model-created code with full __builtins__ (S12). Code execution with no gate."
+  },
+  {
+   "name": "/social",
+   "layer": "python",
+   "aliases": [],
+   "description": "Post to social platforms or view history   Usage: /social post <brand> <platform> <text>          /social history [limit=10]          /social status",
+   "policy_class": "external_side_effect",
+   "exposed": false,
+   "review_note": "Lazy: ante.zam_social.social_handler \u2014 post/schedule publish to social platforms (external). history/status subcommands are reads, but post is the point."
+  },
+  {
+   "name": "/solveaproblem",
+   "layer": "python",
+   "aliases": [
+    "/problem",
+    "/solve"
+   ],
+   "description": "Arden generates and solves a random problem \u2014 cosmic, absurd, or profound.   Usage: /solveaproblem   Arden conceives a unique problem via LM Studio (or deep memory)   and produces a multi-layer solution (technical, symbolic, ecological, plan).",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: ante.skill_solveaproblem \u2014 generates a random problem and a solution via LM Studio model calls. No execution, no writes."
+  },
+  {
+   "name": "/start",
+   "layer": "python",
+   "aliases": [],
+   "description": "Start a component by name   Usage: /start <component_name>",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Starts a component via the process manager. Process control."
+  },
+  {
+   "name": "/status",
+   "layer": "python",
+   "aliases": [
+    "/s"
+   ],
+   "description": "Show system health and process status",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Process status summary via BotManager. Read-only info tool; exposed in v1 as runtime status."
+  },
+  {
+   "name": "/stop",
+   "layer": "python",
+   "aliases": [],
+   "description": "Stop a running component   Usage: /stop <component_name>",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Stops a running component via the process manager. Process control."
+  },
+  {
+   "name": "/switch-model",
+   "layer": "python",
+   "aliases": [],
+   "description": "Switch the active LLM model   Usage: /switch-model <model_name>",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Lazy: model_orchestrator.integration_bridge.switch_model \u2014 switches the active LLM model (runtime routing change). Lazy target does NOT resolve from the newer registry's root (audit P2.9)."
+  },
+  {
+   "name": "/system",
+   "layer": "python",
+   "aliases": [],
+   "description": "Show OS, resource, and environment info",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "OS, resource, and environment info. Read-only info tool; exposed in v1. Note: it renders environment-derived data \u2014 keep it out of model context if it ever shows secrets."
+  },
+  {
+   "name": "/task:add",
+   "layer": "python",
+   "aliases": [],
+   "description": "Add a new task   Usage: /task:add <title> [--priority high] [--category code]",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Adds a task to engine state (persists)."
+  },
+  {
+   "name": "/task:done",
+   "layer": "python",
+   "aliases": [],
+   "description": "Mark a task as done   Usage: /task:done <task_id>",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Marks a task done in engine state (persists)."
+  },
+  {
+   "name": "/task:list",
+   "layer": "python",
+   "aliases": [],
+   "description": "List tasks (optional filters)   Usage: /task:list [pending|done|high|...]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists tasks from engine state. Read-only."
+  },
+  {
+   "name": "/trade-history",
+   "layer": "python",
+   "aliases": [
+    "/trades"
+   ],
+   "description": "Show recent trades",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Reads recent trades from the Redis trade-history list. Catalog heuristic classed it financial by name; real behavior is a read-only query."
+  },
+  {
+   "name": "/trade:why",
+   "layer": "python",
+   "aliases": [
+    "/explain-trade",
+    "/why"
+   ],
+   "description": "Show AI-powered explanation for a trade   Usage: /trade:why [trade_index=-1]   Example: /trade:why 0 for first trade, /trade:why -1 for last trade   Uses Meta-LLM + LM Studio reasoning context",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lazy: agents.agent_apex.trade_reasoning_handler \u2014 AI explanation for a trade (model call over trade history). NOTE: the handler exists only in backups/agents/agent_apex.py and the .lsp mirror \u2014 NOT in backups/ante/agents/agent_apex.py (the newer registry's ANTE_DIR) \u2014 so it fails soft ('Handler not available') when the registry runs from backups/ante/. Path-dependent like P2-01."
+  },
+  {
+   "name": "/workspace:optimize",
+   "layer": "python",
+   "aliases": [
+    "/ws:optimize"
+   ],
+   "description": "Run optimization cycle (assign tasks to agents)",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Runs an optimization cycle: assigns pending tasks to idle agents (mutates task assignments in engine state; agents simulate work)."
+  },
+  {
+   "name": "/workspace:status",
+   "layer": "python",
+   "aliases": [
+    "/ws:status"
+   ],
+   "description": "Show workspace health snapshot",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Workspace health snapshot from the engine. Read-only info tool; exposed in v1."
+  },
+  {
+   "name": "agent:kill",
+   "layer": "js",
+   "aliases": [],
+   "description": "Kill/remove an agent",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Terminates/removes an agent. Agent/process control."
+  },
+  {
+   "name": "agent:list",
+   "layer": "js",
+   "aliases": [],
+   "description": "List all agents and their status",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists agents from the JS AgentOrchestrator. Read-only."
+  },
+  {
+   "name": "agent:skill-create",
+   "layer": "js",
+   "aliases": [],
+   "description": "Create a new skill at runtime",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: agent-orchestrator createSkill writes model-supplied code verbatim into src/arden/skills/ and registers it, with no approval and no validation (P3-11). An all-symbol name yields an empty class name and a syntax error at require time."
+  },
+  {
+   "name": "agent:skills",
+   "layer": "js",
+   "aliases": [],
+   "description": "List all registered skills",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists registered skills. Read-only."
+  },
+  {
+   "name": "agent:spawn",
+   "layer": "js",
+   "aliases": [],
+   "description": "Spawn a new agent [--role coder|writer|analyst|strategist] [--name bob]",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Spawns an agent in the JS AgentOrchestrator. The JS orchestrator is real (not simulated): _executeTask sends tasks to LM Studio and tool tasks run via shell.js. Spawning creates an execution vehicle."
+  },
+  {
+   "name": "agent:status",
+   "layer": "js",
+   "aliases": [],
+   "description": "Get detailed agent status",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Detailed agent status. Read-only."
+  },
+  {
+   "name": "agent:task",
+   "layer": "js",
+   "aliases": [],
+   "description": "Assign a task to an agent",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Assigns a task to an agent; tool-type tasks execute via shell.js execCommand (arbitrary shell). Host execution by delegation."
+  },
+  {
+   "name": "alpaca:start-trader",
+   "layer": "js",
+   "aliases": [
+    "alpaca:start",
+    "alpaca:trader"
+   ],
+   "description": "Start the Alpaca profit-optimized trader in LIVE mode (guarded by EMERGENCY_STOP)",
+   "policy_class": "financial",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: spawns `python nexus_profit_optimized_trader.py --interval N --live` detached \u2014 LIVE trading with real money. Guard is env EMERGENCY_STOP, which defaults (unset) to 'not blocking' \u2014 fail-open, the opposite of the workspace contract's fail-closed trading boundary (P3-08). No approval, no confirmation, no dry-run."
+  },
+  {
+   "name": "brand:fix-names",
+   "layer": "js",
+   "aliases": [],
+   "description": "Fix \"AristoCratic\" to \"Aristocratic\" in all .html/.md/.js files (--dir ./)",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Rewrites .html/.md/.js files in place fixing 'AristoCratic' -> 'Aristocratic' (brand-fix.js writeFileSync)."
+  },
+  {
+   "name": "clear",
+   "layer": "js",
+   "aliases": [],
+   "description": "Clear screen",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "console.clear(). Cosmetic terminal effect; no server value."
+  },
+  {
+   "name": "exit",
+   "layer": "js",
+   "aliases": [],
+   "description": "Exit Arden",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: calls process.exit(0) \u2014 would kill the server process in a browser-UI context."
+  },
+  {
+   "name": "file:list",
+   "layer": "js",
+   "aliases": [],
+   "description": "List files in directory",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Lists a directory. NOTE: this handler does NOT use resolveSafePath \u2014 it does path.resolve(workspaceDir, target) with no traversal check, so absolute paths and '..' escape. Exposed in v1 ONLY as the new confined workspace.list tool, not this handler."
+  },
+  {
+   "name": "file:read",
+   "layer": "js",
+   "aliases": [],
+   "description": "Read file contents",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Reads a file via file-ops.js readFile (resolveSafePath-confined, binary detected). Exposed in v1 as the new confined workspace.read tool."
+  },
+  {
+   "name": "file:replace",
+   "layer": "js",
+   "aliases": [],
+   "description": "Replace occurrences of a string in a file",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Replaces all occurrences of a string via file-ops.js replaceInFile (confined, exact-match). No diff preview, no approval. Not in the v1 tool set."
+  },
+  {
+   "name": "file:write",
+   "layer": "js",
+   "aliases": [],
+   "description": "Write content to a file",
+   "policy_class": "workspace_write",
+   "exposed": true,
+   "review_note": "Writes a file via file-ops.js writeFile (resolveSafePath-confined, auto-creates parent dirs). Exposed in v1 ONLY as the new confined workspace.write tool with diff preview + one-time approval \u2014 the JS handler itself has NO diff preview and NO backup, so it must not be wired as-is."
+  },
+  {
+   "name": "git:commit",
+   "layer": "js",
+   "aliases": [],
+   "description": "Stage all changes and commit with a message",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "Stages all changes and commits via git.js (execSync). Host execution (runs a subprocess that mutates the repo)."
+  },
+  {
+   "name": "git:push",
+   "layer": "js",
+   "aliases": [],
+   "description": "Push to remote repository (default: origin/current-branch)",
+   "policy_class": "external_side_effect",
+   "exposed": false,
+   "review_note": "Pushes to a remote via git.js (execSync git push). External side effect."
+  },
+  {
+   "name": "git:status",
+   "layer": "js",
+   "aliases": [],
+   "description": "Show git repository status (short format)",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "git status via git.js _exec (execSync, read-only git command)."
+  },
+  {
+   "name": "help",
+   "layer": "js",
+   "aliases": [],
+   "description": "Show available commands",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Shows available commands (formatHelp). Exposed in v1 as catalog lookup."
+  },
+  {
+   "name": "idea:list",
+   "layer": "js",
+   "aliases": [],
+   "description": "List all ideas",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P3-05): returns hardcoded {ideas: [], count: 0} with success:true."
+  },
+  {
+   "name": "lm:chat",
+   "layer": "js",
+   "aliases": [
+    "lm:ask",
+    "lmstudio:chat"
+   ],
+   "description": "Chat with an LM Studio model [--role orchestrator|coder|chat_assistant] [--prompt \"msg\"]",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Chat with an LM Studio model (lmstudio.js). Model call only. NOTE (P3-16): reads its system prompt from arden/prompts/arden_system.txt, which does not exist anywhere in the tree \u2014 silent fallback to a one-line default."
+  },
+  {
+   "name": "lm:config",
+   "layer": "js",
+   "aliases": [
+    "lmstudio:config"
+   ],
+   "description": "Show LM Studio config (roles + loadout)",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Shows LM Studio config (roles + loadout). Read-only."
+  },
+  {
+   "name": "lm:health",
+   "layer": "js",
+   "aliases": [
+    "lmstudio:health"
+   ],
+   "description": "Check LM Studio server health",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "LM Studio server health check (lmstudio.js). Read-only info tool; exposed in v1 as the model-backend health signal (v1 re-points it at Ollama)."
+  },
+  {
+   "name": "lm:load",
+   "layer": "js",
+   "aliases": [
+    "lmstudio:load"
+   ],
+   "description": "Load a model in LM Studio",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "POSTs to LM Studio /api/v1/models/load \u2014 loads a model into the LM Studio server (changes server state)."
+  },
+  {
+   "name": "lm:models",
+   "layer": "js",
+   "aliases": [
+    "lmstudio:models"
+   ],
+   "description": "List loaded LM Studio models",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists loaded LM Studio models. Read-only. LM Studio only \u2014 no Ollama string exists under src/arden/."
+  },
+  {
+   "name": "lm:role-model",
+   "layer": "js",
+   "aliases": [
+    "lmstudio:role-model"
+   ],
+   "description": "Show which model serves a role",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Shows which model serves a role. Read-only."
+  },
+  {
+   "name": "lm:roles",
+   "layer": "js",
+   "aliases": [
+    "lmstudio:roles"
+   ],
+   "description": "Show model role assignments",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Shows model role assignments from config/role_assignments.json. Read-only."
+  },
+  {
+   "name": "media:generate",
+   "layer": "js",
+   "aliases": [
+    "photos:generate"
+   ],
+   "description": "Generate placeholder product images [--product earring-001] [--count 2]",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Generates placeholder product images and writes .svg/.jpg files to disk (media-utils.js)."
+  },
+  {
+   "name": "media:import",
+   "layer": "js",
+   "aliases": [],
+   "description": "Import photo from uploads to product",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Copies a photo from uploads into a product's directory (MediaManager.importToProduct). File copy."
+  },
+  {
+   "name": "media:link",
+   "layer": "js",
+   "aliases": [
+    "photos:link"
+   ],
+   "description": "Copy/link existing photos to expected product filenames",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Copies/links existing photos to expected product filenames (media-utils.js copyFileSync)."
+  },
+  {
+   "name": "media:map",
+   "layer": "js",
+   "aliases": [
+    "photos:map"
+   ],
+   "description": "Map photos to products via keyword matching",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Suggests photo-to-product mappings via keyword matching (media-utils.js). Returns suggestions; writes nothing."
+  },
+  {
+   "name": "media:scan",
+   "layer": "js",
+   "aliases": [
+    "photos:scan"
+   ],
+   "description": "Scan all product photos on disk",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Scans all product photos on disk (media-utils.js). Read-only."
+  },
+  {
+   "name": "media:show",
+   "layer": "js",
+   "aliases": [],
+   "description": "Show product images",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists a product's images. Read-only."
+  },
+  {
+   "name": "media:status",
+   "layer": "js",
+   "aliases": [],
+   "description": "Scan uploads directory",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Scans the uploads directory via the MediaManager skill. Read-only."
+  },
+  {
+   "name": "media:update-site",
+   "layer": "js",
+   "aliases": [
+    "photos:update-site"
+   ],
+   "description": "Update shop.html/index.html to use real images instead of placeholders",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Rewrites shop.html/index.html to use real images instead of placeholders (media-utils.js writeFileSync)."
+  },
+  {
+   "name": "project:list",
+   "layer": "js",
+   "aliases": [],
+   "description": "List all projects",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P3-05): returns hardcoded {projects: [], count: 0} with success:true. The engine has no project store."
+  },
+  {
+   "name": "seo:audit",
+   "layer": "js",
+   "aliases": [],
+   "description": "Run SEO audit on an HTML file (--path file.html)",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Reads an HTML file and returns an SEO audit (seo.js). Read-only."
+  },
+  {
+   "name": "server:health",
+   "layer": "js",
+   "aliases": [],
+   "description": "Check Arden server health",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "HTTP GET to a local server's /api/health. Read-only info tool; exposed in v1. Note P3-12: http.get with no timeout \u2014 a hung server hangs the command."
+  },
+  {
+   "name": "shell:exec",
+   "layer": "js",
+   "aliases": [],
+   "description": "Execute a shell command synchronously",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: raw execSync of an arbitrary command string (shell.js execCommand, 30 s timeout, 10 MB buffer). No allowlist, no blocklist, no confirmation; the only guard is a cwd check (P3-08). Third code-execution surface alongside the two MCP servers."
+  },
+  {
+   "name": "shell:server:start",
+   "layer": "js",
+   "aliases": [],
+   "description": "Start a long-running server process",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: spawn(command, [], {shell: true}) \u2014 starts a long-running server from an arbitrary command string. No allowlist, no approval."
+  },
+  {
+   "name": "shell:server:stop",
+   "layer": "js",
+   "aliases": [],
+   "description": "Stop a running server by port",
+   "policy_class": "host_execution",
+   "exposed": false,
+   "review_note": "DO NOT EXPOSE: runs pkill -f \"node.*--port=${port}\" with the port interpolated and no numeric validation \u2014 a crafted non-numeric port can inject shell syntax (P3-12)."
+  },
+  {
+   "name": "shop:draft",
+   "layer": "js",
+   "aliases": [],
+   "description": "Set product to draft",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Sets a product's status to 'draft' -> save() writes products.json."
+  },
+  {
+   "name": "shop:inventory",
+   "layer": "js",
+   "aliases": [],
+   "description": "Show inventory report",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Inventory report from products.json. Read-only."
+  },
+  {
+   "name": "shop:product",
+   "layer": "js",
+   "aliases": [],
+   "description": "View product details",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Views one product's details. Read-only."
+  },
+  {
+   "name": "shop:product:create",
+   "layer": "js",
+   "aliases": [],
+   "description": "Create a new product",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Adds a product via ProductManager.addProduct -> save() writes products.json."
+  },
+  {
+   "name": "shop:product:update",
+   "layer": "js",
+   "aliases": [],
+   "description": "Update product fields",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Updates product fields -> save() writes products.json."
+  },
+  {
+   "name": "shop:products",
+   "layer": "js",
+   "aliases": [
+    "products"
+   ],
+   "description": "List all products",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Lists products via the ProductManager skill (reads products.json). Read-only."
+  },
+  {
+   "name": "shop:publish",
+   "layer": "js",
+   "aliases": [],
+   "description": "Publish a product (set status=active)",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Sets a product's status to 'active' via ProductManager.setStatus -> save() writes products.json. Catalog heuristic classed it external_side_effect; real behavior only flips a local status field \u2014 it publishes nothing to the web."
+  },
+  {
+   "name": "site:add-css",
+   "layer": "js",
+   "aliases": [],
+   "description": "Insert CSS block into a stylesheet",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Splices a CSS block into a stylesheet via site-ext.js (cwd-confined)."
+  },
+  {
+   "name": "site:add-section",
+   "layer": "js",
+   "aliases": [],
+   "description": "Insert HTML section into a file",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Splices an HTML section into an existing file via site-ext.js (cwd-confined)."
+  },
+  {
+   "name": "site:build",
+   "layer": "js",
+   "aliases": [
+    "build"
+   ],
+   "description": "Rebuild all static pages",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Rebuilds all static pages via SiteBuilder.buildAll -> writes shop.html (and index). Note P3-18: _loadSkills re-registers site:build/site:status after the builtins \u2014 silent Map.set overwrite."
+  },
+  {
+   "name": "site:create",
+   "layer": "js",
+   "aliases": [],
+   "description": "Create a new HTML page from template",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "Creates a full HTML page from one of five templates via site-ext.js (cwd-confined, HTML-escaped)."
+  },
+  {
+   "name": "site:gen-css",
+   "layer": "js",
+   "aliases": [],
+   "description": "Generate a CSS rule string",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Generates a CSS rule string and returns it. Writes no file."
+  },
+  {
+   "name": "site:gen-html",
+   "layer": "js",
+   "aliases": [],
+   "description": "Generate HTML for common section types",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Generates an HTML section string (hero/culture-card/product-card/journal-entry) and returns it. Writes no file; persistence needs a separate file:write."
+  },
+  {
+   "name": "site:preview",
+   "layer": "js",
+   "aliases": [],
+   "description": "Start local preview server",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P3-04): logs 'Starting preview server at http://localhost:3141' and returns success WITHOUT starting any server."
+  },
+  {
+   "name": "site:status",
+   "layer": "js",
+   "aliases": [],
+   "description": "Check site build status",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "SiteBuilder.getStatus(). Read-only."
+  },
+  {
+   "name": "status",
+   "layer": "js",
+   "aliases": [],
+   "description": "Show workspace status",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Workspace status (getWorkspaceStatus \u2014 hardcoded project/idea/task counts at 0, P3-05). Exposed in v1 as runtime status."
+  },
+  {
+   "name": "task:list",
+   "layer": "js",
+   "aliases": [],
+   "description": "List all tasks",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB (P3-05): returns hardcoded {tasks: [], count: 0} with success:true."
+  },
+  {
+   "name": "web:fetch",
+   "layer": "js",
+   "aliases": [],
+   "description": "Fetch a URL and return its contents",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "Fetches a URL and returns its contents (web.js, redirect-following, timeout). Network read only; not in the v1 tool set."
+  },
+  {
+   "name": "web:search",
+   "layer": "js",
+   "aliases": [],
+   "description": "Search the web (placeholder \u2014 use web:fetch with a search URL)",
+   "policy_class": "read_only",
+   "exposed": false,
+   "review_note": "STUB: web.js search() is a placeholder ('use web:fetch with a search URL'). Does no real search."
+  },
+  {
+   "name": "workspace:optimize",
+   "layer": "js",
+   "aliases": [],
+   "description": "Run optimization cycle",
+   "policy_class": "workspace_write",
+   "exposed": false,
+   "review_note": "runOptimizationCycle: auto-builds the shop page if products.json exists and shop.html is missing, and CREATES data files (journal/signups/contacts) when a data dir exists. Writes files. Note P3-17: it checks for index.html/shop.html/products.json at the ANTE root while the site lives under aristocratictrash.com/, so the auto-build branch can never trigger here."
+  },
+  {
+   "name": "workspace:status",
+   "layer": "js",
+   "aliases": [],
+   "description": "Workspace status",
+   "policy_class": "read_only",
+   "exposed": true,
+   "review_note": "Same getWorkspaceStatus as status. Exposed in v1 as runtime status."
+  }
+ ],
+ "exposed_by_layer": {
+  "python": 14,
+  "js": 8
+ }
+}
