@@ -49,7 +49,7 @@ class _UrllibResponse:
             yield line
 
 
-def _urllib_transport(method: str, url: str, payload: dict | None):
+def _urllib_transport(method: str, url: str, payload: dict | None, timeout: int = 170):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(
         url,
@@ -57,12 +57,12 @@ def _urllib_transport(method: str, url: str, payload: dict | None):
         method=method,
         headers={"Content-Type": "application/json"},
     )
-    # v2.2: the first-token wait is 900 s, not 180 — a cold 32b
+    # v2.2: v2.10: first-token wait is 170 s — a cold 32b
     # (19 GB load + ~11k-token prefill on CPU) takes longer than
     # three minutes to say its first word, and 180 s timed it out.
     # (Baked in here after the v2.1 laptop install needed a manual
     # sed for the same fix.)
-    timeout = 5 if method == "GET" else 900
+    timeout = 5 if method == "GET" else timeout
     try:
         resp = urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as exc:
@@ -75,13 +75,13 @@ class OllamaClient:
     def __init__(
         self,
         base_url: str = OLLAMA_BASE_URL,
-        timeout: int = 900,
+        timeout: int = 170,
         transport: Callable | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._transport = transport or (
-            lambda method, url, payload: _urllib_transport(method, url, payload)
+            lambda method, url, payload: _urllib_transport(method, url, payload, timeout=self.timeout)
         )
 
     # ---- health ----------------------------------------------------------
@@ -138,12 +138,12 @@ class OllamaClient:
                 return
             except OllamaError as exc:
                 last_error = exc
-                if attempt == 2:
+                if attempt == 2 or "timed out" in str(exc).lower() or "timeout" in str(exc).lower():
                     raise
                 # One retry, then the turn ends with an error event.
             except Exception as exc:  # connection errors, bad JSON, ...
                 last_error = exc
-                if attempt == 2:
+                if attempt == 2 or "timed out" in str(exc).lower() or "timeout" in str(exc).lower():
                     raise OllamaError(
                         f"Ollama on {host_label(self.base_url)} did not answer: {exc}"
                     ) from exc

@@ -47,8 +47,9 @@ def default_tool_policies() -> dict[str, ToolPolicy]:
     """The v1.4 policy table — the five v1 tools plus the four Gmail
     tools (§1.6) — plus the two v2.2 colony tools, the two v2.3
     self-teach tools, the six v2.4 n8n tools, the v2.5 web.fetch
-    tool, the 47 v2.6 alpaca.* read tools, and the four v2.6 ante.*
-    engine tools."""
+    tool, the 47 v2.6 alpaca.* read tools, the four v2.6 ante.*
+    engine tools, the seven v2.7 tvsearch.* research tools, and the
+    three v2.8 console.* tools."""
     policies = {
         "workspace.list": ToolPolicy(
             name="workspace.list",
@@ -257,6 +258,51 @@ def default_tool_policies() -> dict[str, ToolPolicy]:
                 "text only) and return readable text."
             ),
             approval_required=False,
+            enabled_by_default=True,
+        ),
+        # Console (v2.8) — drive the laptop's tmux console, route A
+        # from the Dec 8 design: Arden runs on the laptop as
+        # oginterwebs, so she reaches the console through the local
+        # tmux socket — no browser tab, no tailnet, no ttyd, no
+        # password anywhere in the path. sessions and read are
+        # read-only (a pane read changes nothing), so like
+        # gmail.read they need no approval. type needs a one-time
+        # approval per command, exactly like workspace.write — the
+        # card shows the exact command and the session, and the
+        # approval is consumed once, so one approval never types
+        # twice. The session allowlist (default ["ante"]) lives in
+        # server/config.py, and the client refuses credential-path
+        # commands outright (server/console.py).
+        "console.sessions": ToolPolicy(
+            name="console.sessions",
+            risk_level=RiskLevel.READ_ONLY,
+            description=(
+                "List live tmux sessions and mark which are on the "
+                "console allowlist."
+            ),
+            approval_required=False,
+            enabled_by_default=True,
+        ),
+        "console.read": ToolPolicy(
+            name="console.read",
+            risk_level=RiskLevel.READ_ONLY,
+            description=(
+                "Read an allowlisted tmux session's pane text "
+                "(capped at 8 KiB per call)."
+            ),
+            approval_required=False,
+            enabled_by_default=True,
+        ),
+        "console.type": ToolPolicy(
+            name="console.type",
+            risk_level=RiskLevel.HOST_EXECUTION,
+            description=(
+                "Type one command line into an allowlisted tmux "
+                "session (plus Enter). Requires a one-time approval "
+                "per command; the card shows the exact command and "
+                "the session. Credential-path commands are refused."
+            ),
+            approval_required=True,
             enabled_by_default=True,
         ),
     }

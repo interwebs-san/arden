@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "2.8.0"
+VERSION = "2.10.0"
 HOST = "127.0.0.1"
 PORT = 8765
 
@@ -19,6 +19,7 @@ PORT = 8765
 OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 MODEL_32B = "huihui_ai/qwen2.5-coder-abliterate:32b"
 MODEL_7B = "qwen2.5-coder:7b"
+MODEL_CHAT = "llama3.2:3b"  # v2.10.1 non-coder instruct, local Fedora
 
 # Per-model backends (v1.3). Each model may point at a different
 # Ollama server: the 7b router is small enough to run on a second
@@ -92,6 +93,18 @@ ALPACA_PAPER_KEY_FILE = ""
 # key — every endpoint the server uses is public. Read-only research
 # tools; the bridge refuses anything not in its allowlist.
 
+# Console (v2.8) — Arden drives the laptop's tmux console (route A
+# from the Dec 8 design: direct local tmux, no browser tab, no
+# tailnet, no ttyd, no password anywhere in the path). The session
+# allowlist defaults to ["ante"] — the engine session, the one Zach
+# debugs. sora-console and arden-2.8 are never on the default list.
+# Env overrides: ARDEN_CONSOLE_SESSIONS (comma-separated names) and
+# ARDEN_CONSOLE_ENABLED ("0"/"false"/"no"/"off" disables the tools
+# entirely — they vanish from the catalog on restart, which is the
+# revoke path). The per-type log lives in the state dir.
+CONSOLE_SESSIONS = ("ante",)
+CONSOLE_ENABLED = True
+
 # faster-whisper STT: model name as faster-whisper knows it ("base"
 # is what Talkernal uses), CPU with int8. Piper TTS: Arden is a
 # Russian woman with a very thick accent, so the voice picker prefers
@@ -153,6 +166,7 @@ class RuntimeConfig:
     ollama_base_url_32b: str = OLLAMA_BASE_URL
     model_32b: str = MODEL_32B
     model_7b: str = MODEL_7B
+    model_chat: str = MODEL_CHAT
     approval_ttl_seconds: int = APPROVAL_TTL_SECONDS
     max_rounds: int = MAX_ROUNDS
     max_read_bytes: int = MAX_READ_BYTES
@@ -204,12 +218,20 @@ class RuntimeConfig:
     tvsearch_server_path: str = ""
     # Heartbeat / colony (v2.2).
     heartbeat_minutes: int = HEARTBEAT_MINUTES
+    heartbeat_deadline_seconds: int = 180
+    chat_deadline_seconds: int = 600
+    tool_deadline_seconds: int = 600
     heartbeat_enabled: bool = HEARTBEAT_ENABLED
     # Stuck-turn clearing (v2.8.1).
     stuck_turn_seconds: int = STUCK_TURN_SECONDS
     # Inventory roots, as given (empty means [workspace_root]).
     # Resolved + confined by HeartbeatService.inventory_roots().
     heartbeat_roots: tuple = ()
+    # Console (v2.8): tmux sessions she may type into / read, and
+    # the kill switch. Empty sessions means the tools register but
+    # refuse every session.
+    console_sessions: tuple = CONSOLE_SESSIONS
+    console_enabled: bool = CONSOLE_ENABLED
 
     @property
     def trails_dir(self) -> Path:
@@ -234,6 +256,13 @@ class RuntimeConfig:
     @property
     def db_path(self) -> Path:
         return self.state_dir / DB_FILE_NAME
+
+    @property
+    def console_log_path(self) -> Path:
+        """One JSON line per approved console.type call (time, task,
+        session, exact command) — the accountability log for the
+        console tools (v2.8)."""
+        return self.state_dir / "console.log"
 
     @property
     def gmail_token_file(self) -> Path:
@@ -352,7 +381,7 @@ class RuntimeConfig:
                 "OLLAMA_BASE_URL",
                 "ARDEN_OLLAMA_BASE_URL",
             ),
-            OLLAMA_BASE_URL,
+        "http://127.0.0.1:11434",  # default local Ollama; set OLLAMA_BASE_URL_7B for a remote host
         )
         url_32b = _first_env(
             (
@@ -435,6 +464,24 @@ class RuntimeConfig:
             if part.strip()
         ) or CLOUD_CHAIN_ORDER
 
+        # Console (v2.8): session allowlist, comma-separated. The
+        # variable's presence is what matters — present-but-empty
+        # means an empty allowlist (tools register but refuse every
+        # session); absent means the default ["ante"].
+        sessions_raw = os.environ.get("ARDEN_CONSOLE_SESSIONS")
+        if sessions_raw is None:
+            console_sessions: tuple = CONSOLE_SESSIONS
+        else:
+            console_sessions = tuple(
+                part.strip()
+                for part in sessions_raw.split(",")
+                if part.strip()
+            )
+        console_enabled_raw = os.environ.get("ARDEN_CONSOLE_ENABLED", "")
+        console_enabled = console_enabled_raw.strip().lower() not in (
+            "0", "false", "no", "off",
+        )
+
         return cls(
             project_dir=project_dir,
             workspace_root=workspace_root,
@@ -482,4 +529,6 @@ class RuntimeConfig:
             heartbeat_enabled=hb_enabled,
             stuck_turn_seconds=stuck_seconds,
             heartbeat_roots=hb_roots,
+            console_sessions=console_sessions,
+            console_enabled=console_enabled,
         )

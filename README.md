@@ -1,4 +1,4 @@
-# Arden browser UI v2.8
+# Arden browser UI v2.10.0
 
 ## What Arden is
 
@@ -13,6 +13,12 @@ Arden chats and uses tools. She can list, read, and search files in a confined w
 ## What she is used for
 
 In practice Arden is a daily assistant: keeping notes and files in order, triaging email, checking the paper-trading account and the trading engine, looking things up on the web and in TradingView, and talking through tasks by voice. She is built to be local-first and approval-gated - she never writes a file or sends a mail without the operator saying yes first.
+
+## v2.10.0 - watchdog, routing, .hum guard, latency and quality fixes (2026-12-22)
+
+- Watchdog and routing fixes.
+- .hum guard hardening.
+- Latency and quality fixes.
 
 ## v2.8 — Cloud fallback chain: Gemini, then OpenRouter (2026-11-27)
 
@@ -939,3 +945,5 @@ workspace/           # default workspace root (empty until first run)
 
 ## Provider keys - not included
 Provider keys are loaded from ~/.arden_runtime/ at runtime and are NOT included in this release.
+
+© 2026 Zachary Scott Nelson (O.G. Interwebs) / ANTE — MIT. See `LICENSE` and `COPYRIGHT.md`.

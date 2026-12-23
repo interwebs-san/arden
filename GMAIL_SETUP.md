@@ -81,12 +81,12 @@ The `gmail` block should read:
 "gmail": {
   "configured": true,
   "authenticated": true,
-  "email": "redacted-gmail@example.com",
+  "email": "you@gmail.com",
   "detail": "connected"
 }
 ```
 
-The startup lines also print `Gmail: connected as redacted-gmail@example.com`. If it says
+The startup lines also print `Gmail: connected as you@gmail.com`. If it says
 "not connected", the token file is missing — re-run Step 4.
 
 ## Using it

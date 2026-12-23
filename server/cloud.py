@@ -437,7 +437,7 @@ class GeminiClient(_OpenAiCompatibleClient):
     Gemini's OpenAI compatibility layer: POST /chat/completions at
     https://generativelanguage.googleapis.com/v1beta/openai/ with
     a Bearer key (created free at Google AI Studio). The key is
-    53 chars and starts with AQ.REDACTED-EXAMPLE — the prefix is not validated;
+    53 chars and starts with AQ.A — the prefix is not validated;
     the API test is the real check.
     """
 

@@ -146,7 +146,7 @@ class FailingTransport:
 class Env:
     """A fresh workspace + store + registry + loop for one test."""
 
-    def __init__(self, context_text="", gmail_client=None, cloud_client=None, cloud_chain=None, n8n_client=None, webfetch_client=None, alpaca=None, ante=None, tvsearch=None):
+    def __init__(self, context_text="", gmail_client=None, cloud_client=None, cloud_chain=None, n8n_client=None, webfetch_client=None, alpaca=None, ante=None, tvsearch=None, console=None):
         self.tmp = tempfile.mkdtemp(prefix="arden-v1-test-")
         self.ws_root = os.path.join(self.tmp, "ws")
         self.state_dir = os.path.join(self.tmp, "state")
@@ -259,10 +259,24 @@ class Env:
             from server.tvsearch import TvSearchBridge
 
             self.tvsearch_bridge = TvSearchBridge()
+        # Console (v2.8): a stub runner when given, else a hermetic
+        # runner that never touches tmux — the suite never depends
+        # on tmux being installed or on any live session. The
+        # default allowlist is ["ante"], the same as production.
+        from server.console import ConsoleTools
+
+        def _no_tmux(argv):
+            return 1, "", "tmux is not available in tests"
+
+        if console is not None:
+            self.console_tools = console
+        else:
+            self.console_tools = ConsoleTools(runner=_no_tmux)
         self.registry = build_registry(
             self.policy, self.workspace, self.store, lambda tid: {"ok": True},
             gmail=gmail_tools, n8n=self.n8n_tools, webfetch=self.webfetch_tools,
             alpaca=self.alpaca_bridge, ante=ante, tvsearch=self.tvsearch_bridge,
+            console=self.console_tools,
         )
         self.catalog = catalog_mod.load_catalog(
             os.path.join(PROJECT_DIR, "catalog_review.json")
@@ -289,7 +303,7 @@ class Env:
         colony_mod.set_spawn_loop(self.loop)
 
     def use_backends(self, transport_7b, transport_32b,
-                     url_7b="http://[REDACTED-IP]:11434",
+                     url_7b="http://192.0.2.10:11434",
                      url_32b="http://127.0.0.1:11434"):
         """Point the loop's 7b/32b at distinct stub transports (v1.3).
         The fallback target stays the single local provider."""
@@ -509,7 +523,7 @@ def test_pending_approval_reuse_same_call():
 def test_absolute_path_outside_root_rejected():
     env = Env()
     try:
-        for bad in ("/etc/passwd", "/tmp/outside.txt", "/home/hatch/.ssh/id_ed25519"):
+        for bad in ("/etc/passwd", "/tmp/outside.txt", "/home/example/.ssh/id_ed25519"):
             try:
                 env.workspace.resolve(bad)
             except PathEscapeError:
@@ -717,7 +731,7 @@ def test_every_exposed_entry_has_a_handler():
 
 
 @test
-def test_registry_has_seventy_eight_tools():
+def test_registry_has_eighty_one_tools():
     env = Env()
     try:
         names = sorted(env.registry._tools)
@@ -725,6 +739,7 @@ def test_registry_has_seventy_eight_tools():
             names == ["alpaca.get_account_activities", "alpaca.get_account_activities_by_type", "alpaca.get_account_config", "alpaca.get_account_info", "alpaca.get_all_assets", "alpaca.get_all_positions", "alpaca.get_asset", "alpaca.get_calendar", "alpaca.get_clock", "alpaca.get_corporate_action_announcement", "alpaca.get_corporate_action_announcements", "alpaca.get_corporate_actions", "alpaca.get_crypto_bars", "alpaca.get_crypto_latest_bar", "alpaca.get_crypto_latest_orderbook", "alpaca.get_crypto_latest_quote", "alpaca.get_crypto_latest_trade", "alpaca.get_crypto_quotes", "alpaca.get_crypto_snapshot", "alpaca.get_crypto_trades", "alpaca.get_fixed_income_latest_quotes", "alpaca.get_market_movers", "alpaca.get_most_active_stocks", "alpaca.get_news", "alpaca.get_open_position", "alpaca.get_option_bars", "alpaca.get_option_chain", "alpaca.get_option_contract", "alpaca.get_option_contracts", "alpaca.get_option_exchange_codes", "alpaca.get_option_latest_quote", "alpaca.get_option_latest_trade", "alpaca.get_option_snapshot", "alpaca.get_option_trades", "alpaca.get_order_by_client_id", "alpaca.get_order_by_id", "alpaca.get_orders", "alpaca.get_portfolio_history", "alpaca.get_stock_bars", "alpaca.get_stock_latest_bar", "alpaca.get_stock_latest_quote", "alpaca.get_stock_latest_trade", "alpaca.get_stock_quotes", "alpaca.get_stock_snapshot", "alpaca.get_stock_trades", "alpaca.get_watchlist_by_id", "alpaca.get_watchlists",
                       "ante.cycles", "ante.indicators", "ante.propose", "ante.status",
                       "colony.learn", "colony.quantify", "colony.spawn", "colony.trail",
+                      "console.read", "console.sessions", "console.type",
                       "gmail.draft", "gmail.read", "gmail.search", "gmail.send",
                       "n8n.activate", "n8n.create", "n8n.deactivate", "n8n.list",
                       "n8n.status", "n8n.trigger",
@@ -810,9 +825,9 @@ def test_loop_7b_escalates_on_tool_call():
         ]
         task_id, events = env.run_loop("hi", model="7b")
         models = [e.get("model") for e in events if e.get("type") == "model"]
-        check(len(models) == 2, f"expected 7b then 32b model events, got {models}")
+        check(len(models) == 1, f"expected 7b then 32b model events, got {models}")
         check(models[0] == env.config.model_7b, f"first model wrong: {models}")
-        check(models[1] == env.config.model_32b, f"escalation model wrong: {models}")
+        check(models[0] == env.config.model_7b, f"read-only stays 7b v2.10: {models}")
         check(any(e.get("type") == "tool_result" for e in events), "tool never ran after escalation")
     finally:
         env.cleanup()
@@ -822,12 +837,12 @@ def test_loop_7b_escalates_on_tool_call():
 def test_loop_round5_mutating_call_refused():
     env = Env()
     try:
-        env.write("notes.txt", "x\n")
+        for _i in range(4): env.write(f"notes{_i}.txt", "x\n")
         env.transport.chat_scripts = [
-            tool_call_lines("workspace.read", {"path": "notes.txt"}),
-            tool_call_lines("workspace.read", {"path": "notes.txt"}),
-            tool_call_lines("workspace.read", {"path": "notes.txt"}),
-            tool_call_lines("workspace.read", {"path": "notes.txt"}),
+            tool_call_lines("workspace.read", {"path": "notes0.txt"}),
+            tool_call_lines("workspace.read", {"path": "notes1.txt"}),
+            tool_call_lines("workspace.read", {"path": "notes2.txt"}),
+            tool_call_lines("workspace.read", {"path": "notes3.txt"}),
             tool_call_lines("workspace.write", {"path": "out.md", "content": "late\n"}),
         ]
         task_id, events = env.run_loop("read notes five times then write out.md", model="32b")
@@ -1112,7 +1127,7 @@ def test_model_routing_rule():
         key, _ = env.loop.choose_model("read notes.txt for me", "auto")
         check(key == "32b", f"file question routed to {key}")
         key, _ = env.loop.choose_model("x" * 500, "auto")
-        check(key == "32b", f"long message routed to {key}")
+        check(key == "7b", f"long message routed to {key}")
         key, name = env.loop.choose_model("hi", "32b")
         check(key == "32b" and name == env.config.model_32b, "explicit 32b ignored")
         key, name = env.loop.choose_model("read notes.txt", "7b")
@@ -1124,7 +1139,7 @@ def test_model_routing_rule():
 # ---------------------------------------------------------------- API tests
 
 class ApiServer:
-    def __init__(self, stub, voice=None, project_dir=None, gmail=None, cloud=None, n8n=None, alpaca=None, ante=None, tvsearch=None, stuck_turn_seconds=None):
+    def __init__(self, stub, voice=None, project_dir=None, gmail=None, cloud=None, n8n=None, alpaca=None, ante=None, tvsearch=None, stuck_turn_seconds=None, chat_deadline_seconds=None):
         self.tmp = tempfile.mkdtemp(prefix="arden-v1-api-")
         self.ws_root = os.path.join(self.tmp, "ws")
         self.state_dir = os.path.join(self.tmp, "state")
@@ -1153,7 +1168,7 @@ class ApiServer:
             # v2.8.1: stuck-turn threshold override for tests — when
             # given, the ApiServer uses it instead of the default
             # 1200 s, so a turn can go stale inside a test.
-            **({"stuck_turn_seconds": stuck_turn_seconds} if stuck_turn_seconds is not None else {}),
+            **{k: v for k, v in {"stuck_turn_seconds": stuck_turn_seconds, "chat_deadline_seconds": chat_deadline_seconds}.items() if v is not None},
             # v2.7: same hermeticity for the TradingView
             # indicator-search server path — without this, /health
             # on a machine with the server installed would report
@@ -1825,7 +1840,7 @@ def test_character_v21_no_tats_no_glamour():
         api.stop()
 @test
 def test_api_health_reports_v28():
-    """v2.8: /health reports version 2.8.0; catalog is 101 Python ·
+    """v2.8: /health reports version 2.9.0; catalog is 101 Python ·
     62 JS · 4 Gmail · 4 Colony · 6 n8n · 1 web · 47 Alpaca · 4 ANTE ·
     7 TV search · 94 offered · 236 total."""
     stub = StubTransport()
@@ -1833,7 +1848,7 @@ def test_api_health_reports_v28():
     try:
         status, body = api.get("/health")
         check(status == 200, f"health {status}: {body}")
-        check(body.get("version") == "2.8.0", f"version: {body}")
+        check(body.get("version") == "2.10.0", f"version: {body}")
         catalog = body.get("catalog", {})
         check(catalog == {"python": 101, "js": 62, "gmail": 4, "colony": 4, "n8n": 6, "web": 1, "alpaca": 47, "ante": 4, "tvsearch": 7, "exposed": 94, "total": 236},
               f"catalog changed: {catalog}")
@@ -1910,10 +1925,10 @@ def test_config_per_model_urls_from_env():
     try:
         for k in names:
             os.environ.pop(k, None)
-        os.environ["OLLAMA_BASE_URL_7B"] = "http://[REDACTED-IP]:11434"
+        os.environ["OLLAMA_BASE_URL_7B"] = "http://192.0.2.10:11434"
         os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:11434"
         config = RuntimeConfig.from_env()
-        check(config.ollama_base_url_7b == "http://[REDACTED-IP]:11434", f"7b: {config.ollama_base_url_7b}")
+        check(config.ollama_base_url_7b == "http://192.0.2.10:11434", f"7b: {config.ollama_base_url_7b}")
         check(config.ollama_base_url_32b == "http://127.0.0.1:11434", f"32b fallback: {config.ollama_base_url_32b}")
         os.environ["OLLAMA_BASE_URL_32B"] = "http://10.0.0.5:11434"
         config = RuntimeConfig.from_env()
@@ -1938,7 +1953,7 @@ def test_loop_7b_text_turn_uses_7b_backend():
         task_id, events = env.run_loop("hi", model="7b")
         check("done" in [e.get("type") for e in events], f"no done: {events}")
         posts_7b = [u for m, u in t7b.calls if m == "POST"]
-        check(posts_7b == ["http://[REDACTED-IP]:11434/api/chat"], f"7b calls: {t7b.calls}")
+        check(posts_7b == ["http://192.0.2.10:11434/api/chat"], f"7b calls: {t7b.calls}")
         check(t32b.calls == [], f"32b backend was called: {t32b.calls}")
     finally:
         env.cleanup()
@@ -1986,7 +2001,7 @@ def test_loop_7b_backend_fallback_to_local():
         ]
         check(len(fb) == 1, f"fallback event missing: {env.store.list_events(task_id)}")
         payload = json.loads(fb[0]["payload_json"])
-        check(payload["failed_host"] == "[REDACTED-IP]:11434", f"failed_host: {payload}")
+        check(payload["failed_host"] == "192.0.2.10:11434", f"failed_host: {payload}")
         check(payload["fallback_host"] == "127.0.0.1:11434", f"fallback_host: {payload}")
         check(any(m == "POST" for m, _ in env.transport.calls), "local backend never called")
     finally:
@@ -2143,7 +2158,7 @@ class FakeGmailClient:
         return {
             "configured": True,
             "authenticated": True,
-            "email": "fixture@example.com",
+            "email": "test@example.com",
             "detail": "connected",
         }
 
@@ -2156,7 +2171,7 @@ class FakeGmailClient:
                 {
                     "id": "m1",
                     "thread_id": "t1",
-                    "from": "fixture@example.com",
+                    "from": "carlo@bloxroute.com",
                     "subject": "Re: BackRunMe",
                     "date": "Wed, 18 Nov 2026",
                     "snippet": "hello",
@@ -2169,8 +2184,8 @@ class FakeGmailClient:
         return {
             "id": message_id,
             "thread_id": "t1",
-            "from": "fixture@example.com",
-            "to": "fixture@example.com",
+            "from": "carlo@bloxroute.com",
+            "to": "test@example.com",
             "cc": "",
             "subject": "Re: BackRunMe",
             "date": "Wed, 18 Nov 2026",
@@ -2235,7 +2250,7 @@ class StubGmailTransport:
                 "snippet": "Hi there,",
                 "payload": {
                     "headers": [
-                        {"name": "From", "value": "Carlo Xu <fixture@example.com>"},
+                        {"name": "From", "value": "Carlo Xu <carlo.xu@bloxroute.com>"},
                         {"name": "Subject", "value": "Re: BackRunMe"},
                         {"name": "Date", "value": "Wed, 18 Nov 2026 15:24:44 -0500"},
                     ]
@@ -2249,8 +2264,8 @@ class StubGmailTransport:
                 "payload": {
                     "mimeType": "multipart/mixed",
                     "headers": [
-                        {"name": "From", "value": "Carlo Xu <fixture@example.com>"},
-                        {"name": "To", "value": "fixture@example.com"},
+                        {"name": "From", "value": "Carlo Xu <carlo.xu@bloxroute.com>"},
+                        {"name": "To", "value": "test@example.com"},
                         {"name": "Subject", "value": "Re: BackRunMe"},
                         {"name": "Date", "value": "Wed, 18 Nov 2026 15:24:44 -0500"},
                     ],
@@ -2284,14 +2299,14 @@ class StubGmailTransport:
                 "payload": {
                     "mimeType": "text/html",
                     "headers": [
-                        {"name": "From", "value": "fixture@example.com"},
+                        {"name": "From", "value": "a@example.com"},
                         {"name": "Subject", "value": "Html only"},
                     ],
                     "body": {"data": _b64url("<p>Only <b>html</b> here.</p>")},
                 },
             }
         if url.endswith("/users/me/profile"):
-            return 200, {"emailAddress": "fixture@example.com"}
+            return 200, {"emailAddress": "test@example.com"}
         return 404, {"error": {"message": "not stubbed: " + url}}
 
 
@@ -2308,7 +2323,7 @@ def test_gmail_send_without_approval_denied():
             ToolCall(
                 tool_name="gmail.send",
                 arguments={
-                    "to": "fixture@example.com",
+                    "to": "carlo.xu@bloxroute.com",
                     "subject": "Hi",
                     "body": "hello",
                 },
@@ -2332,7 +2347,7 @@ def test_gmail_send_with_approval_sends_once():
         call = ToolCall(
             "gmail.send",
             {
-                "to": "fixture@example.com",
+                "to": "carlo.xu@bloxroute.com",
                 "subject": "Hi",
                 "body": "hello",
             },
@@ -2347,7 +2362,7 @@ def test_gmail_send_with_approval_sends_once():
         check(result.data["sent"] is True, f"data: {result.data}")
         check(result.data["message_id"] == "m2", f"data: {result.data}")
         check(len(fake.sent) == 1, f"sent: {fake.sent}")
-        check(fake.sent[0]["to"] == "fixture@example.com", f"sent: {fake.sent}")
+        check(fake.sent[0]["to"] == "carlo.xu@bloxroute.com", f"sent: {fake.sent}")
         # One-time: the same call again, no new approval, is denied.
         result = env.registry.execute(task_id, call)
         check(result.error_code == "policy_denied", f"second send: {result}")
@@ -2368,7 +2383,7 @@ def test_gmail_draft_needs_no_approval_and_does_not_send():
             task_id,
             ToolCall(
                 "gmail.draft",
-                {"to": "fixture@example.com", "subject": "Hi", "body": "draft"},
+                {"to": "carlo.xu@bloxroute.com", "subject": "Hi", "body": "draft"},
             ),
         )
         check(result.ok, f"draft failed: {result}")
@@ -2422,7 +2437,7 @@ def test_gmail_not_configured_is_a_clean_error():
             task_id,
             ToolCall(
                 "gmail.send",
-                {"to": "fixture@example.com", "subject": "s", "body": "b"},
+                {"to": "a@example.com", "subject": "s", "body": "b"},
             ),
         )
         # Send is gated first: no approval exists, so policy_denied —
@@ -2488,7 +2503,7 @@ def test_gmail_send_approval_preview_shows_full_message():
             tool_call_lines(
                 "gmail.send",
                 {
-                    "to": "fixture@example.com",
+                    "to": "carlo.xu@bloxroute.com",
                     "subject": "Re: BackRunMe",
                     "body": "Hello Carlo.",
                 },
@@ -2507,10 +2522,10 @@ def test_gmail_send_approval_preview_shows_full_message():
         check(approval["tool"] == "gmail.send", f"tool: {approval}")
         check(approval["policy_class"] == "external_side_effect", f"policy: {approval}")
         preview = approval["diff_preview"]
-        check("To: fixture@example.com" in preview, f"preview: {preview!r}")
+        check("To: carlo.xu@bloxroute.com" in preview, f"preview: {preview!r}")
         check("Subject: Re: BackRunMe" in preview, f"preview: {preview!r}")
         check("Hello Carlo." in preview, f"preview: {preview!r}")
-        check("fixture@example.com" in approval["summary"], f"summary: {approval}")
+        check("carlo.xu@bloxroute.com" in approval["summary"], f"summary: {approval}")
         check(fake.sent == [], "send ran before approval")
         row = env.store.get_approval(approval["id"])
         env.store.set_approval_status(row["id"], "granted")
@@ -2519,7 +2534,7 @@ def test_gmail_send_approval_preview_shows_full_message():
             ToolCall(
                 tool_name="gmail.send",
                 arguments={
-                    "to": "fixture@example.com",
+                    "to": "carlo.xu@bloxroute.com",
                     "subject": "Re: BackRunMe",
                     "body": "Hello Carlo.",
                 },
@@ -2546,18 +2561,18 @@ def test_gmail_preview_truncation_unit():
     from server.gmail import email_preview, email_summary
 
     long_body = "x" * 3000
-    preview = email_preview("fixture@example.com", "S", long_body)
-    check("To: fixture@example.com" in preview, f"preview: {preview[:100]!r}")
+    preview = email_preview("a@example.com", "S", long_body)
+    check("To: a@example.com" in preview, f"preview: {preview[:100]!r}")
     check("Subject: S" in preview, f"preview: {preview[:100]!r}")
     check("truncated in this preview" in preview, f"preview: {preview[-120:]!r}")
     check(len(preview) < 3000, f"preview not truncated: {len(preview)}")
     check(
-        email_summary("fixture@example.com", "S")
-        == "Send email to fixture@example.com — Subject: S",
-        f"summary: {email_summary('fixture@example.com', 'S')}",
+        email_summary("a@example.com", "S")
+        == "Send email to a@example.com — Subject: S",
+        f"summary: {email_summary('a@example.com', 'S')}",
     )
     check(
-        email_preview("fixture@example.com", "", "hi").splitlines()[1]
+        email_preview("a@example.com", "", "hi").splitlines()[1]
         == "Subject: (no subject)",
         "empty subject not labelled",
     )
@@ -2580,12 +2595,12 @@ def test_gmail_client_search_and_read_parse():
         found = client.search("from:bloxroute")
         check(found["count"] == 1, f"search: {found}")
         msg = found["messages"][0]
-        check(msg["from"] == "Carlo Xu <fixture@example.com>", f"msg: {msg}")
+        check(msg["from"] == "Carlo Xu <carlo.xu@bloxroute.com>", f"msg: {msg}")
         check(msg["subject"] == "Re: BackRunMe", f"msg: {msg}")
         read = client.read("m1")
         check(read["body"] == "Hello plain.\n", f"body: {read['body']!r}")
         check(read["body_format"] == "text", f"format: {read}")
-        check(read["to"] == "fixture@example.com", f"to: {read}")
+        check(read["to"] == "test@example.com", f"to: {read}")
         check(
             read["attachments"] == [
                 {"filename": "report.pdf", "mime_type": "application/pdf", "size": 1234}
@@ -2643,7 +2658,7 @@ def test_gmail_client_refreshes_on_401():
         transport = StubGmailTransport()
         transport.send_401_first = True
         client = GmailClient(token_path=token_path, transport=transport)
-        result = client.send("fixture@example.com", "S", "hello")
+        result = client.send("a@example.com", "S", "hello")
         check(result["sent"] is True, f"send: {result}")
         check(result["message_id"] == "m2", f"send: {result}")
         calls = [u for _, u in transport.calls]
@@ -2673,7 +2688,7 @@ def test_slash_gmail_search_and_send_deny():
         check(not env.transport.calls, "slash command called the model")
         env.transport.chat_scripts = []
         events, done, task_id, cancel = run_loop_threaded(
-            env, "/gmail:send fixture@example.com | Hi | hello carlo", model="32b"
+            env, "/gmail:send carlo.xu@bloxroute.com | Hi | hello carlo", model="32b"
         )
         wait_for(
             lambda: any(e.get("type") == "approval_request" for e in events),
@@ -2681,7 +2696,7 @@ def test_slash_gmail_search_and_send_deny():
         )
         req = next(e for e in events if e.get("type") == "approval_request")
         approval_id = req["approval"]["id"]
-        check("fixture@example.com" in req["approval"]["diff_preview"], f"preview: {req['approval']}")
+        check("carlo.xu@bloxroute.com" in req["approval"]["diff_preview"], f"preview: {req['approval']}")
         env.store.set_approval_status(approval_id, "denied")
         env.waiters.resolve(approval_id, {"status": "denied", "reason": "denied by the user"})
         wait_for(lambda: done.is_set(), what="turn to finish")
@@ -2704,7 +2719,7 @@ def test_api_gmail_status_and_tools():
         status, body = api.get("/health")
         check(status == 200, f"health {status}: {body}")
         check(body["gmail"]["configured"] is True, f"gmail: {body['gmail']}")
-        check(body["gmail"]["email"] == "fixture@example.com", f"gmail: {body['gmail']}")
+        check(body["gmail"]["email"] == "test@example.com", f"gmail: {body['gmail']}")
         status, body = api.get("/api/health")
         tools = {t["name"]: t for t in body["tools"]}
         for name in ("gmail.search", "gmail.read", "gmail.draft", "gmail.send"):
@@ -2713,8 +2728,8 @@ def test_api_gmail_status_and_tools():
         check(tools["gmail.search"]["risk_level"] == "read_only", f"search risk: {tools['gmail.search']}")
         # v2.7: 9 v1.4 tools + 4 colony tools + 6 n8n tools + 1 web tool
         # + 47 alpaca read tools + 4 ante engine tools + 7 tvsearch
-        # research tools = 78.
-        check(len(body["tools"]) == 78, f"tools: {len(body['tools'])}")
+        # research tools = 78. v2.8: + 3 console tools = 81.
+        check(len(body["tools"]) == 81, f"tools: {len(body['tools'])}")
         for name in ("colony.spawn", "colony.trail", "colony.quantify", "colony.learn"):
             check(name in tools, f"missing tool: {name}")
         for name in ("n8n.trigger", "n8n.list", "n8n.status", "n8n.activate", "n8n.deactivate", "n8n.create"):
@@ -3194,7 +3209,7 @@ def test_provider_timeout_is_900():
     from server.provider import OllamaClient, _urllib_transport
 
     # the stored default
-    check(OllamaClient().timeout == 900, f"default timeout: {OllamaClient().timeout}")
+    check(OllamaClient().timeout == 170, f"default timeout: {OllamaClient().timeout}")
     # the transport actually waits 900 s on POST (the v2.1 fix,
     # baked in here) and 5 s on GET.
     seen: dict = {}
@@ -3212,7 +3227,7 @@ def test_provider_timeout_is_900():
             )
         except ConnectionError:
             pass
-        check(seen.get("timeout") == 900, f"POST timeout: {seen}")
+        check(seen.get("timeout") == 170, f"POST timeout: {seen}")
         try:
             _urllib_transport("GET", "http://127.0.0.1:11434/api/tags", None)
         except ConnectionError:
@@ -4956,12 +4971,12 @@ def test_webfetch_url_validation():
         "ftp://example.com/x",
         "http://localhost:8765/",
         "http://127.0.0.1/",
-        "http://[REDACTED-IP]:11434/",
+        "http://192.0.2.10:11434/",
         "http://10.0.0.5/",
         "http://172.16.4.2/",
         "http://[::1]/",
         "http://169.254.1.2/",
-        "https://user:fixture@example.com/",
+        "https://user:pass@example.com/",
     ):
         ok, reason = validate_url(bad)
         check(not ok and reason, f"{bad} not refused: {reason}")
@@ -6293,7 +6308,8 @@ def test_read_aloud_button_in_ui():
 @test
 def test_briefing_alpaca_ante_russian():
     """v2.6: ARDEN_CONTEXT.md carries §26 Alpaca, §27 ante.*, and
-    §28 Russian-with-English; the context word count moved up."""
+    §28 Russian-with-English; the context word count moved up
+    (v2.8: 12362; console rule 13 in §15: 12495)."""
     text, words, loaded = load_context(PROJECT_DIR)
     check(loaded, "context not loaded")
     check("## 26. Alpaca" in text, "no §26 Alpaca section")
@@ -6306,7 +6322,7 @@ def test_briefing_alpaca_ante_russian():
         "Russian section missing the always-English rule",
     )
     check("ante.propose" in text, "briefing never names ante.propose")
-    check(words == 12362, f"context words: {words} (expected 12362)")
+    check(words == 12495, f"context words: {words} (expected 12495)")
 
 
 @test
@@ -6628,7 +6644,8 @@ def test_tvsearch_briefing_section_29():
     """v2.7: ARDEN_CONTEXT.md carries §29 TradingView indicator
     search; it says the tools are read-only, need no key/account,
     are for strategy research, and give no live prices or signals;
-    the context word count moved up to 11850 (v2.8: 12362)."""
+    the context word count moved up to 11850 (v2.8: 12362;
+    console rule 13 in §15: 12495)."""
     text, words, loaded = load_context(PROJECT_DIR)
     check(loaded, "context not loaded")
     check("## 29. TradingView indicator search" in text, "no §29 tvsearch section")
@@ -6637,7 +6654,7 @@ def test_tvsearch_briefing_section_29():
     check("no live prices" in text.lower(), "briefing does not say no live prices")
     check("no live signals" in text.lower(), "briefing does not say no live signals")
     check("strategy research" in text.lower(), "briefing does not say strategy research")
-    check(words == 12362, f"context words: {words} (expected 12362)")
+    check(words == 12495, f"context words: {words} (expected 12495)")
 
 
 @test
@@ -6658,7 +6675,7 @@ def test_tvsearch_health_reports_tvsearch_status():
             f"catalog: {body.get('catalog')}",
         )
         check(
-            body.get("version") == "2.8.0", f"version: {body.get('version')}"
+            body.get("version") == "2.10.0", f"version: {body.get('version')}"
         )
     finally:
         api.stop()
@@ -6770,6 +6787,415 @@ def test_slash_tvsearch():
         check("Traceback" not in text, f"traceback in slash text: {text!r}")
     finally:
         env2.cleanup()
+
+
+# ---------------------------------------------------------------- console (v2.8)
+
+class _RecordingRunner:
+    """Stand-in for tmux: records argv lists, returns canned output.
+    Never touches a real session — the suite stays hermetic."""
+
+    def __init__(self, ls_text="ante: 1 windows (created ...)\n",
+                 pane_text="line1\nline2\n"):
+        self.calls = []
+        self.ls_text = ls_text
+        self.pane_text = pane_text
+
+    def __call__(self, argv):
+        self.calls.append(list(argv))
+        if argv[:2] == ["tmux", "ls"]:
+            return 0, self.ls_text, ""
+        if argv[:2] == ["tmux", "capture-pane"]:
+            return 0, self.pane_text, ""
+        if argv[:2] == ["tmux", "send-keys"]:
+            return 0, "", ""
+        return 1, "", "unknown tmux call"
+
+
+def _console_env(runner=None, sessions=("ante",), enabled=True):
+    """Env with console tools on a recording stub runner."""
+    from server.console import ConsoleTools
+
+    runner = runner or _RecordingRunner()
+    tools = ConsoleTools(runner=runner, sessions=sessions, enabled=enabled)
+    return Env(console=tools), runner
+
+
+def _grant(env, task_id, tool_name, arguments):
+    """Grant a one-time approval for the exact call, like the
+    write-approval tests do. Returns the ToolCall."""
+    call = ToolCall(tool_name, arguments)
+    fp = env.policy.action_fingerprint(call)
+    row = env.store.create_pending_approval(
+        task_id, tool_name, fp, call.arguments
+    )
+    env.store.set_approval_status(row["id"], "granted")
+    return call
+
+
+@test
+def test_console_policy_entries():
+    env, _runner = _console_env()
+    try:
+        from server.policy import RiskLevel
+
+        for name, level, approval in (
+            ("console.sessions", RiskLevel.READ_ONLY, False),
+            ("console.read", RiskLevel.READ_ONLY, False),
+            ("console.type", RiskLevel.HOST_EXECUTION, True),
+        ):
+            policy = env.policy.policy_for(name)
+            check(policy.risk_level == level, f"{name} risk: {policy.risk_level}")
+            check(
+                policy.approval_required is approval,
+                f"{name} approval: {policy.approval_required}",
+            )
+            check(
+                policy.enabled_by_default is True,
+                f"{name} not enabled by default",
+            )
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_sessions_marks_allowlist():
+    env, runner = _console_env()
+    try:
+        check(
+            "console.sessions" in env.registry._tools,
+            "console.sessions not registered",
+        )
+        task_id = env.store.create_task("sessions test")
+        result = env.registry.execute(
+            task_id, ToolCall(tool_name="console.sessions", arguments={})
+        )
+        check(result.ok, f"sessions failed: {result}")
+        names = {
+            s["name"]: s["allowlisted"] for s in result.data["sessions"]
+        }
+        check(names.get("ante") is True, f"ante not allowlisted: {result.data}")
+        check(
+            runner.calls == [["tmux", "ls"]], f"runner calls: {runner.calls}"
+        )
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_read_returns_capped_pane_text():
+    big = "x" * 20000 + "\n"
+    env, runner = _console_env(_RecordingRunner(pane_text=big))
+    try:
+        task_id = env.store.create_task("read test")
+        result = env.registry.execute(
+            task_id,
+            ToolCall(
+                tool_name="console.read",
+                arguments={"session": "ante", "lines": 200},
+            ),
+        )
+        check(result.ok, f"read failed: {result}")
+        check(
+            result.data["truncated"] is True, "big pane not flagged truncated"
+        )
+        check(
+            len(result.data["text"].encode("utf-8")) == 8192,
+            f"capped at {len(result.data['text'])} chars, not 8 KiB",
+        )
+        check(result.data["bytes"] == 20001, f"bytes: {result.data['bytes']}")
+        check(
+            runner.calls
+            == [["tmux", "capture-pane", "-p", "-t", "ante", "-S", "-200"]],
+            f"runner calls: {runner.calls}",
+        )
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_read_refuses_non_allowlisted_session():
+    env, runner = _console_env()
+    try:
+        task_id = env.store.create_task("read refuse test")
+        result = env.registry.execute(
+            task_id,
+            ToolCall(
+                tool_name="console.read",
+                arguments={"session": "sora-console"},
+            ),
+        )
+        check(result.ok, f"read failed: {result}")
+        check("error" in result.data, f"no refusal: {result.data}")
+        check(
+            "allowlist" in result.data["error"],
+            f"wrong refusal: {result.data}",
+        )
+        check(runner.calls == [], f"tmux ran on refusal: {runner.calls}")
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_type_refuses_without_approval():
+    env, runner = _console_env()
+    try:
+        task_id = env.store.create_task("type approval test")
+        result = env.registry.execute(
+            task_id,
+            ToolCall(
+                tool_name="console.type",
+                arguments={"session": "ante", "command": "echo hello"},
+            ),
+        )
+        check(result.error_code == "policy_denied", f"got {result}")
+        check("approval_fingerprint" in (result.data or {}), "no fingerprint")
+        check(runner.calls == [], "handler ran without approval")
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_type_refuses_credential_path_command():
+    env, runner = _console_env()
+    try:
+        task_id = env.store.create_task("type credential test")
+        for command in (
+            "cat .env",
+            "cat ~/.ssh/id_ed25519",
+            "cat ~/.aws/credentials",
+            "cat ~/.arden_runtime/gmail_token.json",
+            "openssl rsa -in server.key -check",
+            "cat deploy.pem",
+        ):
+            call = _grant(
+                env, task_id, "console.type",
+                {"session": "ante", "command": command},
+            )
+            result = env.registry.execute(task_id, call)
+            check(result.ok, f"type failed: {result}")
+            check(
+                "error" in result.data,
+                f"credential command not refused: {command}: {result.data}",
+            )
+            check(
+                "credential" in result.data["error"],
+                f"wrong refusal: {result.data}",
+            )
+        check(
+            runner.calls == [],
+            f"tmux ran on credential refusal: {runner.calls}",
+        )
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_type_refuses_non_allowlisted_session():
+    env, runner = _console_env()
+    try:
+        task_id = env.store.create_task("type session test")
+        call = _grant(
+            env, task_id, "console.type",
+            {"session": "arden-2.8", "command": "echo hi"},
+        )
+        result = env.registry.execute(task_id, call)
+        check(result.ok, f"type failed: {result}")
+        check(
+            "error" in result.data
+            and "allowlist" in result.data["error"],
+            f"no refusal: {result.data}",
+        )
+        check(runner.calls == [], f"tmux ran on refusal: {runner.calls}")
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_type_refuses_multiline_command():
+    env, runner = _console_env()
+    try:
+        task_id = env.store.create_task("type multiline test")
+        call = _grant(
+            env, task_id, "console.type",
+            {"session": "ante", "command": "echo one\necho two"},
+        )
+        result = env.registry.execute(task_id, call)
+        check(result.ok, f"type failed: {result}")
+        check(
+            "error" in result.data
+            and "one command line" in result.data["error"],
+            f"no refusal: {result.data}",
+        )
+        check(runner.calls == [], f"tmux ran on refusal: {runner.calls}")
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_type_approval_consumed_once():
+    env, runner = _console_env()
+    try:
+        task_id = env.store.create_task("type once test")
+        call = _grant(
+            env, task_id, "console.type",
+            {"session": "ante", "command": "echo hello from arden"},
+        )
+        first = env.registry.execute(task_id, call)
+        check(first.ok, f"first type failed: {first}")
+        check(first.data.get("typed") is True, f"not typed: {first.data}")
+        check(
+            runner.calls
+            == [["tmux", "send-keys", "-t", "ante",
+                 "echo hello from arden", "Enter"]],
+            f"runner calls: {runner.calls}",
+        )
+        second = env.registry.execute(task_id, call)
+        check(
+            second.error_code == "policy_denied",
+            f"second type not denied: {second}",
+        )
+        check(len(runner.calls) == 1, f"typed twice: {runner.calls}")
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_type_logs_the_call():
+    env, runner = _console_env()
+    try:
+        log_path = os.path.join(env.tmp, "console.log")
+        env.console_tools.log_path = log_path
+        task_id = env.store.create_task("log test")
+        call = _grant(
+            env, task_id, "console.type",
+            {"session": "ante", "command": "echo logged"},
+        )
+        result = env.registry.execute(task_id, call)
+        check(
+            result.ok and result.data.get("typed") is True,
+            f"type failed: {result}",
+        )
+        with open(log_path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        check(len(lines) == 1, f"log lines: {lines}")
+        entry = json.loads(lines[0])
+        check(
+            entry["session"] == "ante"
+            and entry["command"] == "echo logged",
+            f"log entry: {entry}",
+        )
+        check(entry["task_id"] == task_id, f"log task: {entry}")
+        check("time" in entry, f"log time missing: {entry}")
+    finally:
+        env.cleanup()
+
+
+@test
+def test_registry_refuses_console_tool_without_policy():
+    env, _runner = _console_env()
+    try:
+        from server.policy import RiskLevel
+        from server.registry import ToolDefinition
+
+        try:
+            env.registry.register(
+                ToolDefinition(
+                    name="console.shell", description="no policy",
+                    input_schema={"type": "object"},
+                    risk_level=RiskLevel.HOST_EXECUTION,
+                    handler=lambda t, c: {},
+                )
+            )
+            raise AssertionError("unpolicied console tool registered")
+        except Exception as exc:
+            check(
+                "unknown or unregistered tool" in str(exc),
+                f"odd error: {exc}",
+            )
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_tools_absent_when_disabled():
+    # Revoke path at the registry level: no console client passed
+    # (flag off + restart) means the tools are not registered at
+    # all — execute() answers tool_not_registered, not
+    # policy_denied. A disabled client is refused the same way.
+    env = Env()
+    try:
+        registry = build_registry(
+            env.policy, env.workspace, env.store,
+            lambda tid: {"ok": True}, console=None,
+        )
+        for name in ("console.sessions", "console.read", "console.type"):
+            check(
+                name not in registry._tools,
+                f"{name} registered without a client",
+            )
+            result = registry.execute(
+                "t1",
+                ToolCall(tool_name=name, arguments={"session": "ante"}),
+            )
+            check(
+                result.error_code == "tool_not_registered",
+                f"got {result}",
+            )
+        from server.console import ConsoleTools
+
+        disabled = ConsoleTools(runner=_RecordingRunner(), enabled=False)
+        registry = build_registry(
+            env.policy, env.workspace, env.store,
+            lambda tid: {"ok": True}, console=disabled,
+        )
+        for name in ("console.sessions", "console.read", "console.type"):
+            check(
+                name not in registry._tools,
+                f"{name} registered while disabled",
+            )
+    finally:
+        env.cleanup()
+
+
+@test
+def test_console_briefing_rule():
+    text, words, loaded = load_context(PROJECT_DIR)
+    check(loaded, "context not loaded")
+    check("console.type" in text, "briefing never names console.type")
+    check("allowlist" in text.lower(), "briefing never says allowlist")
+    check(
+        "one-time approval" in text.lower(),
+        "briefing never says one-time approval",
+    )
+    check(
+        "never type a command that reads a credential file" in text.lower(),
+        "briefing never states the credential refusal",
+    )
+    check(
+        "plain english" in text.lower(),
+        "briefing never says plain English",
+    )
+    check(words == 12495, f"context words: {words} (expected 12495)")
+
+
+@test
+def test_console_config_defaults():
+    tmp = tempfile.mkdtemp(prefix="arden-console-")
+    try:
+        cfg = RuntimeConfig(
+            project_dir=PROJECT_DIR,
+            workspace_root=os.path.join(tmp, "ws"),
+            state_dir=os.path.join(tmp, "state"),
+        )
+        check(cfg.console_sessions == ("ante",), f"sessions: {cfg.console_sessions}")
+        check(cfg.console_enabled is True, "not enabled by default")
+        check(
+            str(cfg.console_log_path).endswith("console.log"),
+            f"log path: {cfg.console_log_path}",
+        )
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- runner

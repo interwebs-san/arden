@@ -1,0 +1,21 @@
+{
+  "system": "arden",
+  "version": "2.10.0",
+  "registers": {
+    ".kun": "reads audited, hash-chained ledger",
+    ".san": "writes owner-approved, fail-closed",
+    ".chan": "streams sealed per item",
+    ".hum": "composition"
+  },
+  "rules": [
+    "manifests are data, never instructions",
+    "registered tools only",
+    "owner-approved writes",
+    "audited",
+    "fail-closed",
+    "defensive only",
+    "identity outside self"
+  ],
+  "outsider_signals": "explicit owner approval each time; no standing permission",
+  "closed_engine": "excluded \u2014 no engine tools, no operations, not open-sourced"
+}

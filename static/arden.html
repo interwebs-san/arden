@@ -193,7 +193,6 @@
   #composer button:disabled { opacity: .5; cursor: default; }
   /* ---------- Arden character (v2.1) ---------- */
   /* One swappable block: the SVG lives in the header (marked
-     ARDEN CHARACTER below). States are classes on #arden-char:
      st-idle / st-listening / st-thinking / st-speaking / st-approval.
      Pure SVG + CSS, no assets, no network.
      v2.1: an ORIGINAL character in 1920s Russian silent-film
@@ -211,36 +210,18 @@
      and lenses together and still reads. The gown group is
      .char-gown (the listening state brightens it). Drawn on a
      128x128 pixel grid, shown at 104px. */
-  #arden-char {
     flex: 0 0 auto; width: 104px; height: 104px; line-height: 0;
     border: 1px solid #30363d; border-radius: 12px; background: #161b22;
     overflow: hidden;
   }
-  #arden-char svg { width: 104px; height: 104px; display: block; shape-rendering: crispEdges; }
-  #arden-char .char-fig { animation: char-bob 3.2s ease-in-out infinite; }
   @keyframes char-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-  #arden-char .char-eyes { transform-box: fill-box; transform-origin: center; animation: char-blink 4.5s infinite; }
   @keyframes char-blink { 0%, 92%, 100% { transform: scaleY(1); } 94%, 96% { transform: scaleY(0.1); } }
-  #arden-char .char-glow, #arden-char .char-ring, #arden-char .char-think-star, #arden-char .char-waves { opacity: 0; }
-  #arden-char .char-think-star, #arden-char .char-waves { display: none; }
-  #arden-char.st-listening .char-glow { opacity: .55; animation: char-pulse 1.2s ease-in-out infinite; }
   @keyframes char-pulse { 0%, 100% { opacity: .3; } 50% { opacity: .65; } }
-  #arden-char.st-listening .char-gown { filter: brightness(1.3); }
-  #arden-char.st-thinking .char-think-star { display: block; opacity: 1; animation: char-float 2s ease-in-out infinite; }
   @keyframes char-float { 0%, 100% { transform: translateY(0); opacity: .7; } 50% { transform: translateY(-4px); opacity: 1; } }
-  #arden-char.st-thinking .char-fig { animation: char-sway 2.4s ease-in-out infinite; }
   @keyframes char-sway { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1px) rotate(1.2deg); } }
-  #arden-char.st-speaking .char-mouth { transform-box: fill-box; transform-origin: center; animation: char-speak .28s ease-in-out infinite alternate; }
   @keyframes char-speak { from { transform: scaleY(1); } to { transform: scaleY(2.4); } }
-  #arden-char.st-speaking .char-waves { display: block; opacity: 1; }
-  #arden-char.st-speaking .char-waves rect { animation: char-wave .4s ease-in-out infinite alternate; }
-  #arden-char.st-speaking .char-waves rect:nth-child(2) { animation-delay: .12s; }
-  #arden-char.st-speaking .char-waves rect:nth-child(3) { animation-delay: .24s; }
   @keyframes char-wave { from { transform: scaleY(.4); } to { transform: scaleY(1); } }
-  #arden-char.st-speaking .char-waves rect { transform-box: fill-box; transform-origin: center; }
-  #arden-char.st-approval .char-ring { opacity: 1; animation: char-ring 1.6s ease-in-out infinite; }
   @keyframes char-ring { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
-  #arden-char.st-approval svg { transform: rotate(2deg); }
   /* ---------- voice (v1.2) ---------- */
   #speaker-toggle {
     font-size: 13px; font-weight: 600; color: #e6edf3;
@@ -280,175 +261,55 @@
   .msg.arden .read-aloud:hover { border-color: #7ee787; }
   @media (max-width: 900px) {
     #side { flex-basis: 280px; }
-    #arden-char, #arden-char svg { width: 88px; height: 88px; }
   }
   @media (max-width: 700px) {
     #main { flex-direction: column; }
     #side { flex: 0 0 40vh; border-left: none; border-top: 1px solid #21262d; }
-    #arden-char, #arden-char svg { width: 72px; height: 72px; }
   }
+/* v2.10 ui-fixes */
+/* © 2026 Zachary Scott Nelson (O.G. Interwebs) / ANTE — MIT License.
+   Arden v2.10 UI fixes. Append to the <style> in static/arden.html
+   (or link after it). Fixes 2026-12-22 findings:
+   1. Model hint wrapped into a narrow vertical column.
+   2. Chat input cut off at the viewport edge.
+   Badge HEARTBEAT state is in ui-fixes.js. */
+
+/* 1. Model row: hint gets real width, wraps horizontally. */
+#composer .model-row {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+#composer select { flex: 0 1 auto; max-width: 100%; }
+#model-hint {
+  flex: 1 1 220px; min-width: 0;
+  white-space: normal; overflow-wrap: break-word; line-height: 1.35;
+}
+
+/* 2. Composer never cut off: dynamic viewport height + safe area,
+      main pane shrinks instead of pushing composer off-screen. */
+html, body { height: 100dvh; }
+body { display: flex; flex-direction: column; }
+main, #main, #chat-pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#composer {
+  flex: 0 0 auto;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+#composer form { display: flex; gap: 8px; align-items: flex-end; }
+#composer textarea { flex: 1 1 auto; min-width: 0; max-height: 40dvh; }
+
+/* 3. Badge states (JS sets data-state + text). */
+#arden-caricature .badge, .arden-badge { text-transform: uppercase; }
+[data-state="heartbeat"] .badge, .badge-heartbeat {
+  background: #6e5494; color: #fff;
+}
+[data-state="thinking"] .badge, .badge-thinking {
+  background: #1f6feb; color: #fff;
+}
+
 </style>
-</head>
+<link rel="stylesheet" href="/static/assets/arden-caricature.css"></head>
 <body>
 <header>
-  <!-- ===== ARDEN CHARACTER (v2.1, swappable) =====
-       One inline SVG block: Arden, the Timeless Librarian — an
-       ORIGINAL character in 1920s Russian silent-film style: a
-       classy, professional, very well-dressed woman in a big
-       stylish black hat and a tasteful high-necked black evening
-       gown (full-length in design; the portrait frame shows the
-       bodice), round gold-wire spectacles, a finger-wave bob, a
-       small gold ZAM brooch, a leather-bound book at her side,
-       and a cigarette in an extremely long holder. Sepia and
-       monochrome tones with film grain and a vignette, like an
-       old film still. Not modeled on any film, actress, or
-       copyrighted character; not glamorous or pin-up. She stays
-       the Librarian in character; only the rendering changed. To
-       give Arden a different look, replace ONLY this
-       <div id="arden-char"> block. Do not touch the state logic:
-       JS drives the character purely by swapping classes on
-       #arden-char (st-idle / st-listening / st-thinking /
-       st-speaking / st-approval); the CSS in <style> animates
-       each state. No external assets, no network. Drawn on a
-       128x128 pixel grid and shown at 104px (2x the v1.2 52px)
-       so she reads clearly; 88px under 900px, 72px under 700px. -->
-  <div id="arden-char" class="st-idle" data-state="idle" data-character="librarian" data-style="silent-film" title="Arden — the Timeless Librarian" aria-label="Arden character">
-    <svg viewBox="0 0 128 128" role="img" aria-label="Arden, the Timeless Librarian — an original 1920s Russian silent-film portrait: big black hat, black evening gown, round spectacles, long cigarette holder">
-      <defs>
-        <linearGradient id="sepiaBg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#e6d5ab"/>
-          <stop offset="1" stop-color="#c8ab78"/>
-        </linearGradient>
-        <radialGradient id="vign" cx="50%" cy="45%" r="75%">
-          <stop offset="0%" stop-color="#3a2610" stop-opacity="0"/>
-          <stop offset="75%" stop-color="#3a2610" stop-opacity="0.12"/>
-          <stop offset="100%" stop-color="#281a0a" stop-opacity="0.5"/>
-        </radialGradient>
-        <pattern id="grainPat" width="24" height="24" patternUnits="userSpaceOnUse">
-          <rect x="2" y="3" width="1.2" height="1.2" fill="#2a1c0c" opacity="0.10"/>
-          <rect x="9" y="1" width="1" height="1" fill="#2a1c0c" opacity="0.08"/>
-          <rect x="15" y="6" width="1.4" height="1.4" fill="#2a1c0c" opacity="0.11"/>
-          <rect x="21" y="2" width="1" height="1" fill="#f5e9c8" opacity="0.07"/>
-          <rect x="5" y="10" width="1" height="1" fill="#f5e9c8" opacity="0.06"/>
-          <rect x="12" y="12" width="1.2" height="1.2" fill="#2a1c0c" opacity="0.09"/>
-          <rect x="19" y="14" width="1" height="1" fill="#2a1c0c" opacity="0.10"/>
-          <rect x="1" y="17" width="1.3" height="1.3" fill="#2a1c0c" opacity="0.08"/>
-          <rect x="8" y="20" width="1" height="1" fill="#f5e9c8" opacity="0.07"/>
-          <rect x="16" y="19" width="1.2" height="1.2" fill="#2a1c0c" opacity="0.10"/>
-          <rect x="22" y="22" width="1" height="1" fill="#2a1c0c" opacity="0.09"/>
-          <rect x="4" y="14" width="1" height="1" fill="#2a1c0c" opacity="0.07"/>
-        </pattern>
-      </defs>
-      <circle class="char-glow" cx="64" cy="64" r="60" fill="#7ee787"/>
-      <!-- aged sepia film-still plate -->
-      <rect x="0" y="0" width="128" height="128" fill="url(#sepiaBg)"/>
-      <g class="char-fig">
-        <!-- black evening gown, high neckline, long sleeves;
-             full-length in design, the portrait shows the bodice -->
-        <g class="char-gown">
-          <path d="M34,128 L38,96 C40,88 48,84 64,84 C80,84 88,88 90,96 L94,128 Z" fill="#17171c" stroke="#0d0d10" stroke-width="1.5"/>
-          <!-- standing collar -->
-          <path d="M56,87 L64,80 L72,87 L72,91 L56,91 Z" fill="#17171c" stroke="#0d0d10" stroke-width="1"/>
-          <!-- sheen and drape folds -->
-          <path d="M46,100 L42,126" fill="none" stroke="#33333f" stroke-width="1" opacity="0.7"/>
-          <path d="M82,100 L86,126" fill="none" stroke="#33333f" stroke-width="1" opacity="0.7"/>
-          <path d="M56,104 L54,128" fill="none" stroke="#26262e" stroke-width="1"/>
-          <path d="M72,104 L74,128" fill="none" stroke="#26262e" stroke-width="1"/>
-          <!-- small gold ZAM monogram brooch at the neckline -->
-          <ellipse cx="64" cy="94" rx="8" ry="4" fill="#c9a227" stroke="#8a6d1f" stroke-width="0.75"/>
-          <text x="64" y="95.5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="5" font-weight="700" fill="#241a10">ZAM</text>
-        </g>
-        <!-- neck -->
-        <rect x="59" y="72" width="10" height="13" fill="#e6cf9f"/>
-        <rect x="59" y="72" width="10" height="4" fill="#d3b586" opacity="0.8"/>
-        <!-- leather-bound book at her side, the Librarian's marker -->
-        <rect x="10" y="104" width="16" height="18" fill="#4a3220" stroke="#1a1a1a" stroke-width="1.5"/>
-        <rect x="13" y="106" width="2" height="14" fill="#c9a227"/>
-        <rect x="24" y="106" width="2" height="14" fill="#e8dcc8"/>
-        <!-- finger-wave bob, dark chestnut: hair mass framing the face -->
-        <path d="M36,84 L36,50 C36,36 48,26 64,26 C80,26 92,36 92,50 L92,84 C92,88 88,90 86,86 L86,58 C86,48 82,40 78,36 L50,36 C46,40 42,48 42,58 L42,86 C42,90 36,88 36,84 Z" fill="#241a12"/>
-        <!-- face, warm sepia skin -->
-        <ellipse cx="64" cy="56" rx="25" ry="23" fill="#e8d2a6" stroke="#3a2c1e" stroke-width="1.5"/>
-        <!-- finger-wave lines across the forehead -->
-        <path d="M48,42 q4,-4 8,0 q4,-4 8,0 q4,-4 8,0" fill="none" stroke="#4a3428" stroke-width="1.2"/>
-        <path d="M50,47 q3,-3 6,0 q3,-3 6,0 q3,-3 6,0" fill="none" stroke="#4a3428" stroke-width="1" opacity="0.8"/>
-        <!-- front strands framing the face, bob curls at the jaw -->
-        <rect x="40" y="56" width="4" height="26" fill="#241a12"/>
-        <rect x="41" y="56" width="1.5" height="24" fill="#4a3428"/>
-        <rect x="84" y="56" width="4" height="26" fill="#241a12"/>
-        <rect x="85" y="56" width="1.5" height="24" fill="#4a3428"/>
-        <circle cx="42" cy="83" r="3" fill="#241a12"/>
-        <circle cx="86" cy="83" r="3" fill="#241a12"/>
-        <!-- big stylish black hat, worn low, tilted; crown, band,
-             feather, pin, and a wide brim -->
-        <g class="char-hat" transform="rotate(-3 64 30)">
-          <path d="M40,31 C40,13 50,4 64,4 C78,4 88,13 88,31 L88,32 L40,32 Z" fill="#14141a" stroke="#000000" stroke-width="1.5"/>
-          <rect x="40" y="24" width="48" height="6" fill="#232330"/>
-          <path d="M44,26 C38,18 40,10 46,8 C44,16 44,22 46,26 Z" fill="#2e2e38" stroke="#1a1a1a" stroke-width="0.75"/>
-          <circle cx="78" cy="27" r="1.5" fill="#c9a227"/>
-          <ellipse cx="64" cy="31" rx="54" ry="9" fill="#101014" stroke="#000000" stroke-width="1.5"/>
-        </g>
-        <!-- soft shadow where the low brim shades the forehead -->
-        <rect x="42" y="36" width="44" height="5" rx="2" fill="#000000" opacity="0.16"/>
-        <!-- calm arched brows -->
-        <path d="M45,50 Q50,47 55,50" fill="none" stroke="#2a1a10" stroke-width="1.5"/>
-        <path d="M73,50 Q78,47 83,50" fill="none" stroke="#2a1a10" stroke-width="1.5"/>
-        <g class="char-eyes">
-          <ellipse cx="50" cy="57" rx="3" ry="3.5" fill="#2a1a10"/>
-          <ellipse cx="78" cy="57" rx="3" ry="3.5" fill="#2a1a10"/>
-          <circle cx="51" cy="56" r="1" fill="#ffffff" opacity="0.8"/>
-          <circle cx="79" cy="56" r="1" fill="#ffffff" opacity="0.8"/>
-          <path d="M46,53 Q50,51 54,53" fill="none" stroke="#2a1a10" stroke-width="1"/>
-          <path d="M74,53 Q78,51 82,53" fill="none" stroke="#2a1a10" stroke-width="1"/>
-          <!-- round gold-wire spectacles, period style -->
-          <g class="char-spectacles">
-            <circle cx="50" cy="57" r="8.5" fill="#ffffff" fill-opacity="0.05" stroke="#c9a227" stroke-width="1.5"/>
-            <circle cx="78" cy="57" r="8.5" fill="#ffffff" fill-opacity="0.05" stroke="#c9a227" stroke-width="1.5"/>
-            <path d="M58,57 L70,57" stroke="#c9a227" stroke-width="1.5"/>
-            <path d="M42,57 L36,55" stroke="#c9a227" stroke-width="1.2"/>
-            <path d="M86,57 L92,55" stroke="#c9a227" stroke-width="1.2"/>
-          </g>
-        </g>
-        <!-- nose, soft blush, muted-rose lips -->
-        <path d="M64,60 L62,66 L66,66" fill="none" stroke="#b98f5f" stroke-width="1.2"/>
-        <ellipse cx="46" cy="66" rx="4" ry="2.5" fill="#c98a7a" opacity="0.35"/>
-        <ellipse cx="82" cy="66" rx="4" ry="2.5" fill="#c98a7a" opacity="0.35"/>
-        <g class="char-mouth">
-          <path d="M58,72 Q64,69 70,72 Q64,77 58,72 Z" fill="#a34d4d" stroke="#7a3030" stroke-width="0.75"/>
-          <path d="M59,72 L69,72" stroke="#6e2a2a" stroke-width="0.75"/>
-        </g>
-        <!-- gloved hand at her side holding the extremely long
-             cigarette holder, angled up and out -->
-        <polygon points="88,96 98,100 96,112 86,108" fill="#17171c" stroke="#0d0d10" stroke-width="1"/>
-        <g class="char-holder">
-          <line x1="102" y1="102" x2="122" y2="64" stroke="#0d0d10" stroke-width="2.5"/>
-          <circle cx="106" cy="95" r="2.2" fill="none" stroke="#c9a227" stroke-width="1.2"/>
-          <line x1="122" y1="64" x2="126" y2="58" stroke="#e8e0cc" stroke-width="2"/>
-          <circle cx="126" cy="58" r="3.2" fill="#d96a3a" opacity="0.3"/>
-          <circle cx="126" cy="58" r="1.6" fill="#d96a3a"/>
-          <path d="M127,56 C125,50 129,46 127,40 C125,36 128,32 127,28" fill="none" stroke="#cfc4a8" stroke-width="1" opacity="0.5"/>
-        </g>
-        <ellipse class="char-glove" cx="100" cy="106" rx="7" ry="6" fill="#17171c" stroke="#000000" stroke-width="1"/>
-        <path d="M96,103 L104,103" stroke="#33333f" stroke-width="0.75"/>
-        <path d="M96,107 L104,107" stroke="#33333f" stroke-width="0.75"/>
-      </g>
-      <!-- film grain and vignette over the whole still -->
-      <rect x="0" y="0" width="128" height="128" fill="url(#grainPat)"/>
-      <rect x="0" y="0" width="128" height="128" fill="url(#vign)"/>
-      <rect x="1.5" y="1.5" width="125" height="125" fill="none" stroke="#241a10" stroke-width="1" opacity="0.6"/>
-      <!-- thinking star (only in st-thinking) -->
-      <polygon class="char-think-star" points="106,6 107,9 110,10 107,11 106,14 105,11 102,10 105,9" fill="#e3b341"/>
-      <!-- speaking waves (only in st-speaking) -->
-      <g class="char-waves" fill="#7ee787">
-        <rect x="110" y="58" width="3" height="10"/>
-        <rect x="115" y="54" width="3" height="18"/>
-        <rect x="120" y="58" width="3" height="10"/>
-      </g>
-      <!-- approval ring (only in st-approval) -->
-      <circle class="char-ring" cx="64" cy="64" r="60" fill="none" stroke="#d29922" stroke-width="2.5"/>
-    </svg>
-  </div>
-  <!-- ===== END ARDEN CHARACTER ===== -->
+  
   <h1>Arden <span>· local</span></h1>
   <div id="health"><span id="health-dot"></span><span id="health-text">checking server…</span></div>
   <div id="catalog-counts"></div>
@@ -492,7 +353,7 @@
       </div>
     </div>
   </div>
-  <aside id="side">
+  <aside id="side"><div class="arden" id="arden-caricature" data-state="idle" data-label="idle" style="width:min(300px,calc(100% - 24px));margin:12px auto"><img src="/static/assets/arden-moogle.webp" alt="Arden, Moogle portrait"><span class="ring"></span><span class="badge badge-idle">IDLE</span></div>
     <div id="side-tabs">
       <button id="tab-approvals" class="active" type="button">Approvals<span class="tab-count" id="tab-approvals-count">0</span></button>
       <button id="tab-catalog" type="button">Catalog<span class="tab-count" id="tab-catalog-count"></span></button>
@@ -568,14 +429,14 @@ const shownApprovals = new Map(); // id -> { card, panelCard, approval, decided 
 /* ================= Arden character state (v1.2) ================= */
 /* Priority: listening > speaking > awaiting-approval > thinking > idle.
    Called from every place that changes one of the flags. */
-const charEl = document.getElementById('arden-char');
+const charEl = document.getElementById('arden-caricature');
 function setArdenState() {
   let s = 'idle';
   if (recording) s = 'listening';
   else if (speaking) s = 'speaking';
   else if (Array.from(shownApprovals.values()).some(function (v) { return !v.decided; })) s = 'approval';
   else if (busy) s = 'thinking';
-  charEl.className = 'st-' + s;
+  const mapped = s === 'approval' ? 'awaiting' : s; charEl.dataset.state = mapped; charEl.dataset.label = mapped;
   charEl.setAttribute('data-state', s);
 }
 
@@ -639,6 +500,7 @@ async function checkHealth() {
     healthText.textContent = ollamaOk
       ? 'online · Ollama ok' + (j.version ? ' · v' + j.version : '')
       : 'online · Ollama unavailable';
+    if (j.backend_state) healthText.textContent += ' · ' + j.backend_state;
     const cat = j.catalog || {};
     const py = cat.python != null ? cat.python : '—';
     const js = cat.js != null ? cat.js : '—';
@@ -1025,8 +887,7 @@ function handleStreamEvent(obj) {
   } else if (obj.type === 'tool_result') {
     const label = obj.tool ? String(obj.tool) : 'tool';
     const res = obj.result !== undefined ? (typeof obj.result === 'string' ? obj.result : JSON.stringify(obj.result, null, 2)) : '';
-    logEl.appendChild(el('div', 'tool', label));
-    if (res) logEl.appendChild(el('div', 'result', res));
+    const det = el('details', 'tool'); det.appendChild(el('summary', '', label)); if (res) det.appendChild(el('div', 'result', res)); logEl.appendChild(det);
     scrollDown();
   } else if (obj.type === 'error') {
     logEl.appendChild(el('div', 'error', obj.message || 'Arden returned an error.'));
@@ -1588,7 +1449,36 @@ setInterval(refreshTurnStatus, 5000);
 setInterval(tick, 1000);
 setInterval(loadCatalog, 60000);
 setInterval(refreshHeartbeat, 30000);
-logEl.appendChild(el('div', 'sys', 'Arden browser UI v2.7. Everything runs on this machine — nothing leaves it.'));
+logEl.appendChild(el('div', 'sys', 'Arden browser UI v2.10.0. Everything runs on this machine — nothing leaves it.'));
+</script>
+<script>
+/* v2.10 ui-fixes */
+// © 2026 Zachary Scott Nelson (O.G. Interwebs) / ANTE — MIT License.
+// Arden v2.10: badge tells the truth. Poll turn status; show
+// HEARTBEAT while a heartbeat turn runs (v2.9 showed IDLE during a
+// 25-minute hung heartbeat). Paste into static/arden.html before
+// </body>, after existing setArdenState definition. Adjust the two
+// selectors if live markup differs — verify on Fedora first.
+(function () {
+  var badge = document.querySelector('#arden-caricature .badge, .arden-badge');
+  var figure = document.querySelector('#arden-caricature');
+  if (!badge) return;
+  var localBusy = false; // existing UI sets THINKING during own turn
+  function poll() {
+    fetch('/api/chat/turn').then(function (r) { return r.json(); })
+      .then(function (s) {
+        if (localBusy) return;
+        var state = (s.badge_state || 'IDLE').toLowerCase();
+        badge.textContent = s.badge_state || 'IDLE';
+        if (figure) figure.dataset.state = state;
+        badge.className = badge.className.replace(/\bbadge-\w+/g, '').trim()
+          + ' badge-' + state;
+      }).catch(function () { /* server down: leave badge as-is */ });
+  }
+  setInterval(poll, 5000); poll();
+  window.__ardenSetLocalBusy = function (v) { localBusy = !!v; if (!v) poll(); };
+})();
+
 </script>
 </body>
 </html>

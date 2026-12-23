@@ -598,7 +598,7 @@ class HeartbeatService:
         events: list[dict] = []
         cancel = threading.Event()
         try:
-            self.loop.run_turn(task_id, prompt, "auto", events.append, cancel)
+            self.loop.run_turn(task_id, prompt, "auto", events.append, cancel, kind="heartbeat")
         except Exception as exc:
             set_learn_budget(None)
             self.store.update_task(task_id, status="FAILED", error=str(exc))

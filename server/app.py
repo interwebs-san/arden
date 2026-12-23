@@ -40,6 +40,7 @@ from .tvsearch import TvSearchBridge
 from .cloud import CloudChain, CloudClient
 from .colony import HeartbeatService, set_spawn_loop
 from .config import HOST, PORT, RuntimeConfig, VERSION
+from .console import ConsoleTools
 from .context import load_context
 from .gmail import GmailTools
 from .loop import AgentLoop, ApprovalWaiters, public_approval
@@ -50,6 +51,8 @@ from .registry import ToolCall
 from .store import RuntimeStore
 from .tools import build_registry
 from .turn_guard import TurnGuard
+from .turn_watchdog import TurnWatchdog
+from .hum_guard import HumGuard
 from .voice import MAX_VOICE_BYTES, VoiceError, VoiceService, VoiceUnavailableError
 from .workspace import BaseMismatchError, PathEscapeError, ProtectedPathError, WorkspaceTools
 
@@ -92,6 +95,7 @@ def create_app(
     alpaca: AlpacaMcpBridge | None = None,
     ante: AnteTools | None = None,
     tvsearch: TvSearchBridge | None = None,
+    console: ConsoleTools | None = None,
 ) -> FastAPI:
     config = config or RuntimeConfig.from_env()
     config.workspace_root.mkdir(parents=True, exist_ok=True)
@@ -125,12 +129,12 @@ def create_app(
         client_7b = (
             provider
             if config.ollama_base_url_7b == config.ollama_base_url
-            else OllamaClient(config.ollama_base_url_7b)
+            else OllamaClient(config.ollama_base_url_7b, timeout=45)
         )
         client_32b = (
             provider
             if config.ollama_base_url_32b == config.ollama_base_url
-            else OllamaClient(config.ollama_base_url_32b)
+            else OllamaClient(config.ollama_base_url_32b, timeout=170)
         )
     # Arden's briefing (v1.3): ARDEN_CONTEXT.md, loaded once at
     # startup. Missing/empty degrades cleanly — see server/context.py.
@@ -202,6 +206,25 @@ def create_app(
     tvsearch_bridge = tvsearch or TvSearchBridge(
         server_path=config.tvsearch_server_path or None
     )
+    # Console (v2.8): drive the laptop's tmux console, route A from
+    # the Dec 8 design — direct local tmux, no browser tab, no
+    # tailnet, no ttyd, no password anywhere in the path. The
+    # allowlist (default ["ante"]) and the kill switch come from
+    # config (ARDEN_CONSOLE_SESSIONS / ARDEN_CONSOLE_ENABLED).
+    # Disabled means None here, so build_registry does not register
+    # the tools at all — flag off + restart and they vanish from
+    # the catalog, which is the revoke path. Tests pass their own
+    # ConsoleTools (a stub runner) here.
+    if console is not None:
+        console_tools = console
+    elif config.console_enabled:
+        console_tools = ConsoleTools(
+            sessions=config.console_sessions,
+            enabled=True,
+            log_path=config.console_log_path,
+        )
+    else:
+        console_tools = None
 
     def status_fn(task_id: str | None) -> dict:
         def backend(client) -> dict:
@@ -233,7 +256,8 @@ def create_app(
                  "colony.quantify", "colony.learn",
                  "n8n.trigger", "n8n.list", "n8n.status",
                  "n8n.activate", "n8n.deactivate", "n8n.create",
-                 "web.fetch"]
+                 "web.fetch",
+                 "console.sessions", "console.read", "console.type"]
                 + [f"alpaca.{t}" for t in sorted(ALLOWED_TOOLS)]
                 + ["ante.status", "ante.indicators", "ante.cycles",
                    "ante.propose"]
@@ -256,6 +280,7 @@ def create_app(
     registry = build_registry(
         policy, workspace, store, status_fn, gmail=gmail_tools, n8n=n8n_tools,
         alpaca=alpaca_bridge, ante=ante_tools, tvsearch=tvsearch_bridge,
+        console=console_tools,
     )
     loop = AgentLoop(
         client_32b,
@@ -278,7 +303,8 @@ def create_app(
     # threshold and a generation-swapped clear (see turn_guard.py).
     # The heartbeat takes the same guard, so a hung heartbeat cycle
     # is clearable the same way a hung chat turn is.
-    turn_guard = TurnGuard(stuck_after_seconds=config.stuck_turn_seconds)
+    watchdog = TurnWatchdog(deadlines={"heartbeat": config.heartbeat_deadline_seconds, "chat": config.chat_deadline_seconds, "tool": config.tool_deadline_seconds})
+    turn_guard = watchdog
     voice = voice or VoiceService(config)
     # Colony (v2.2): the heartbeat runs in its own thread, started
     # by main() — never in create_app, so tests that boot the app do
@@ -289,6 +315,11 @@ def create_app(
 
     app = FastAPI(title="Arden Local Workspace", version=VERSION)
     app.state.config = config
+    app.state.turn_watchdog = watchdog
+    app.state.hum_guard = HumGuard("arden")
+    _hum_manifest = json.loads((Path(__file__).resolve().parent.parent / "manifests" / "arden.hum.json").read_text(encoding="utf-8"))
+    assert _hum_manifest.get("system") == "arden" and _hum_manifest.get("version") == VERSION, "hum manifest mismatch"
+    app.state.hum_manifest = _hum_manifest
     app.state.store = store
     app.state.provider = client_32b
     app.state.provider_7b = client_7b
@@ -329,6 +360,9 @@ def create_app(
 
     if config.static_dir.exists():
         app.mount("/static", StaticFiles(directory=str(config.static_dir)), name="static")
+        assets_dir = config.project_dir / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
     @app.get("/health")
     def health():
@@ -344,6 +378,7 @@ def create_app(
             "port": PORT,
             "ollama": "ok" if client_32b.health() else "unavailable",
             "ollama_7b": backend(client_7b),
+            "backend_state": "Mac 7b online" if client_7b.health() else "Mac 7b offline - local fallback",
             "ollama_32b": backend(client_32b),
             "catalog": catalog_mod.catalog_counts(catalog_entries),
             "gmail": gmail_tools.status(),
@@ -373,6 +408,7 @@ def create_app(
                     "base_url": host_label(client_32b.base_url),
                 },
             },
+            "backend_state": "Mac 7b online" if client_7b.health() else "Mac 7b offline - local fallback",
             "context_loaded": context_loaded,
             "context_words": context_words,
             "tools": registry.catalog(planner_visible_only=False),
@@ -493,7 +529,7 @@ def create_app(
             arguments=args,
             expected_base_hash=row.get("base_hash"),
         )
-        result = registry.execute(row["task_id"], call)
+        result = HumGuard("arden", approver=lambda action, payload: True).san(call.tool_name, lambda: registry.execute(row["task_id"], call), call.arguments)
         if result.error_code == "policy_denied":
             # The approval expired between the check and the consume.
             store.set_approval_status(approval_id, "denied")
@@ -600,13 +636,9 @@ def create_app(
         return turn_guard.status()
 
     @app.post("/api/chat/clear-stuck-turn")
+    @app.post("/api/chat/turn/clear")
     def clear_stuck_turn():
-        result = turn_guard.clear_stuck()
-        if not result["ok"]:
-            # 409, same as the "a turn is already running" conflict:
-            # the request is well-formed, the state refuses it.
-            raise HTTPException(409, result["reason"])
-        return result
+        return watchdog.force_clear()
 
     return app
 

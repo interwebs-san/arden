@@ -1,4 +1,4 @@
-"""The v2.6 tool registry — seventy-one tools (SPEC.md §1.6).
+"""The v2.8 tool registry — eighty-one tools (SPEC.md §1.6).
 
 Registered: workspace.list, workspace.read, workspace.search,
 runtime.status (read-only), workspace.write (workspace_write,
@@ -32,7 +32,11 @@ engine tools: ante.status / ante.indicators / ante.cycles
 (read-only, from paper.log + the Alpaca paper tools) and
 ante.propose (workspace_write, one-time approval, validated against
 the ANTE invariants before the card is shown; writes a proposal
-file, never the engine). NOT registered in v2.6:
+file, never the engine), and the v2.8 console tools:
+console.sessions / console.read (read-only, no approval) and
+console.type (host_execution, one-time approval per command; tmux
+only, allowlisted sessions, credential-path commands refused).
+NOT registered in v2.6:
 workspace.patch, host.command, host.python, testing.unittest,
 process.inspect, process.control, trading.portfolio, trading.order,
 and all five ante.command.* bridge tools. There is no shell, no
@@ -50,6 +54,7 @@ from .ante import AnteTools
 from .tvsearch import ALLOWED_TOOLS as TVSEARCH_ALLOWED_TOOLS
 from .tvsearch import TvSearchBridge
 from .colony import TrailLedger, run_child, validate_brief
+from .console import ConsoleRefused, ConsoleTools, DEFAULT_READ_LINES
 from .gmail import GmailTools
 from .learn import (
     LearnEngine,
@@ -240,6 +245,33 @@ _WEB_FETCH_SCHEMA = {
     "additionalProperties": False,
 }
 
+_CONSOLE_SESSIONS_SCHEMA = {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": False,
+}
+
+_CONSOLE_READ_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "session": {"type": "string"},
+        "lines": {"type": "number"},
+    },
+    "required": ["session"],
+    "additionalProperties": False,
+}
+
+_CONSOLE_TYPE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "session": {"type": "string"},
+        "command": {"type": "string"},
+    },
+    "required": ["session", "command"],
+    "additionalProperties": False,
+}
+
 # Alpaca MCP (v2.6). One permissive schema for all 47 alpaca.* tools:
 # the model passes the MCP tool's named parameters directly (or nested
 # under "arguments"); the MCP server itself validates the required
@@ -314,6 +346,7 @@ def build_registry(
     alpaca: AlpacaMcpBridge | None = None,
     ante: AnteTools | None = None,
     tvsearch: TvSearchBridge | None = None,
+    console: ConsoleTools | None = None,
 ) -> ToolRegistry:
     """Build the v2.6 registry. ``status_fn`` supplies runtime.status
     data (it closes over the provider + store in app.py). ``gmail``
@@ -329,7 +362,12 @@ def build_registry(
     spawn on the first alpaca.* call; not-configured until the paper
     key is stored). ``ante`` is the AnteTools instance (default: a
     fresh one on the workspace root, reading paper.log + the Alpaca
-    bridge)."""
+    bridge). ``console`` is the ConsoleTools instance (default:
+    none — the console tools are NOT registered unless one is
+    passed. app.py passes one built from config when
+    ARDEN_CONSOLE_ENABLED is set, and passes None when it is off,
+    which is the revoke path: flag off + restart and the console
+    tools vanish from the catalog)."""
 
     def _list(task_id: str, call: ToolCall) -> dict:
         return workspace.list_dir(
@@ -580,6 +618,44 @@ def build_registry(
 
     def _web_fetch(task_id: str, call: ToolCall) -> dict:
         return webfetch_tools.fetch(call.arguments["url"])
+
+    # Console (v2.8) — drive the laptop's tmux console, route A
+    # from the Dec 8 design. The tools object is created by the
+    # caller (app.py, from config) when console access is enabled;
+    # when it is None — or disabled — the tools are NOT registered
+    # at all, which is the revoke path: flag off + restart and the
+    # console tools vanish from the catalog. The client enforces
+    # the session allowlist, the 8 KiB read cap, the one-line rule,
+    # and the credential-path refusal before any tmux call runs.
+    # console.type still cannot run without its one-time approval
+    # (the policy gate runs first); the handlers below only turn a
+    # client refusal into a clean {"error": ...} dict.
+    console_tools = console
+
+    def _console_sessions(task_id: str, call: ToolCall) -> dict:
+        try:
+            return console_tools.sessions_list()
+        except ConsoleRefused as exc:
+            return {"error": str(exc)}
+
+    def _console_read(task_id: str, call: ToolCall) -> dict:
+        try:
+            return console_tools.read(
+                call.arguments.get("session", ""),
+                call.arguments.get("lines", DEFAULT_READ_LINES),
+            )
+        except ConsoleRefused as exc:
+            return {"error": str(exc)}
+
+    def _console_type(task_id: str, call: ToolCall) -> dict:
+        try:
+            return console_tools.type(
+                call.arguments.get("session", ""),
+                call.arguments.get("command", ""),
+                task_id=task_id,
+            )
+        except ConsoleRefused as exc:
+            return {"error": str(exc)}
 
     # Alpaca MCP (v2.6) — the 47 phase-1 read tools. The bridge is
     # created here when the caller did not supply one, so the
@@ -924,6 +1000,55 @@ def build_registry(
             planner_visible=True,
         )
     )
+    # Console (v2.8): three tools, registered only when a console
+    # client was passed and is enabled (see above). Deny-by-default
+    # holds: the policy entries in server/policy.py are what let
+    # these register at all.
+    if console_tools is not None and console_tools.enabled:
+        registry.register(
+            ToolDefinition(
+                name="console.sessions",
+                description=(
+                    "List live tmux sessions and mark which are on "
+                    "the console allowlist. Read-only — no approval "
+                    "needed."
+                ),
+                input_schema=_CONSOLE_SESSIONS_SCHEMA,
+                risk_level=RiskLevel.READ_ONLY,
+                handler=_console_sessions,
+                planner_visible=True,
+            )
+        )
+        registry.register(
+            ToolDefinition(
+                name="console.read",
+                description=(
+                    "Read an allowlisted tmux session's pane text "
+                    "(capped at 8 KiB per call). Read-only — no "
+                    "approval needed."
+                ),
+                input_schema=_CONSOLE_READ_SCHEMA,
+                risk_level=RiskLevel.READ_ONLY,
+                handler=_console_read,
+                planner_visible=True,
+            )
+        )
+        registry.register(
+            ToolDefinition(
+                name="console.type",
+                description=(
+                    "Type one command line into an allowlisted tmux "
+                    "session, plus Enter. Requires a one-time "
+                    "approval per command; the card shows the exact "
+                    "command and the session. Credential-path "
+                    "commands are refused outright."
+                ),
+                input_schema=_CONSOLE_TYPE_SCHEMA,
+                risk_level=RiskLevel.HOST_EXECUTION,
+                handler=_console_type,
+                planner_visible=True,
+            )
+        )
     # Alpaca MCP (v2.6): one registry entry per allowlisted read
     # tool, named alpaca.<mcp tool>. All READ_ONLY, no approval.
     # Mutating tools have NO registry entry — the bridge refuses
